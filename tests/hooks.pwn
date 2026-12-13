@@ -1,0 +1,145 @@
+// Run by run.py. Tests pp-hooks with several hooks per callback.
+#include <open.mp>
+#include <pp-hooks> // The original file name
+
+new failures, trail[64];
+
+main() {}
+
+stock Check(bool:condition, const description[])
+{
+    if (condition) return;
+    failures++;
+    printf("FAIL: %s", description);
+}
+
+stock CheckTrail(const expected[], const description[])
+{
+    new bool:same = strlen(trail) == strlen(expected) && !strcmp(trail, expected);
+    Check(same, description);
+    if (!same) printf("    expected \"%s\", got \"%s\"", expected, trail);
+    trail[0] = EOS;
+}
+
+stock Mark(const text[])
+{
+    strcat(trail, text);
+    return 0;
+}
+
+#include <pp_hooks>
+// Plain and ret hooks run in the order they are included, then the callback itself.
+hook Mixed(value) { return Mark("a"); }
+#include <pp_hooks>
+hook ret Mixed(&ret, value) { return Mark("b"); }
+#include <pp_hooks>
+hook Mixed(value) { return Mark("c"); }
+#include <pp_hooks>
+hook ret Mixed(&ret, value) { return Mark("d"); }
+forward Mixed(value);
+public Mixed(value) { Mark("!"); return 5; }
+
+// A non-zero result stops the chain.
+#include <pp_hooks>
+hook Stopped(value) { Mark("a"); return value; }
+#include <pp_hooks>
+hook Stopped(value) { return Mark("b"); }
+forward Stopped(value);
+public Stopped(value) { Mark("!"); return 5; }
+
+// A ret hook can stop the chain with any result, including 0.
+#include <pp_hooks>
+hook ret StoppedRet(&ret, value) { Mark("a"); ret = value; return 1; }
+forward StoppedRet(value);
+public StoppedRet(value) { Mark("!"); return 5; }
+
+// Callbacks that only exist as hooks.
+#include <pp_hooks>
+hook OnPlayerText(playerid, text[]) { return Mark("t"); }
+#include <pp_hooks>
+hook OnPlayerUpdate(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerCommandText(playerid, cmdtext[]) { return 0; }
+#include <pp_hooks>
+hook OnDialogResponse(playerid, dialogid, response, listitem, inputtext[]) { return 0; }
+#include <pp_hooks>
+hook OnPlayerClickTD(playerid, Text:clickedid) { return 0; }
+#include <pp_hooks>
+hook ret OnRconCommand(&ret, cmd[]) { return 0; }
+#include <pp_hooks>
+hook CustomPlain(value) { return 0; }
+DEFINE_HOOK_RETURN(CustomZero, 0)
+DEFINE_HOOK_RETURN(CustomValue, 42)
+#include <pp_hooks>
+hook CustomZero(value) { return 0; }
+#include <pp_hooks>
+hook CustomValue(value) { return 0; }
+
+// Custom abbreviation.
+DEFINE_HOOK_REPLACEMENT(Something, Smt)
+#include <pp_hooks>
+hook OnSmtHappen(value) { return Mark("s"); }
+forward OnSomethingHappen(value);
+public OnSomethingHappen(value) { return Mark("!"); }
+
+// Built-in short names.
+#include <pp_hooks>
+hook OnPlayerEnterDynArea(playerid, areaid) { return Mark("a"); }
+#include <pp_hooks>
+hook OnPlayerEnterDynCP(playerid, checkpointid) { return Mark("d"); }
+#include <pp_hooks>
+hook OnPlayerEnterCP(playerid) { return Mark("c"); }
+
+// Native hooks call the next hook, and finally the native.
+#include <pp_hooks>
+hook native SetGravity(Float:gravity) { Mark("1"); return SetGravity(gravity * 2.0); }
+#include <pp_hooks>
+hook native SetGravity(Float:gravity) { Mark("2"); return SetGravity(gravity + 1.0); }
+
+public OnGameModeInit()
+{
+    Check(pawn_call_public("Mixed", "i", 1) == 5, "result of the callback");
+    CheckTrail("abcd!", "plain and ret hooks run in include order");
+    Check(pawn_call_public("Stopped", "i", 7) == 7, "result of a stopping hook");
+    CheckTrail("a", "non-zero result stops the chain");
+    Check(pawn_call_public("Stopped", "i", 0) == 5, "zero continues the chain");
+    CheckTrail("ab!", "zero continues the chain in order");
+    Check(pawn_call_public("StoppedRet", "i", 0) == 0, "ret hook can stop with 0");
+    CheckTrail("a", "ret hook stops the chain");
+
+    Check(pawn_call_public("OnPlayerText", "is", 0, "hi") == 1, "OnPlayerText allows the message by default");
+    CheckTrail("t", "hook without a callback is called once");
+    Check(pawn_call_public("OnPlayerUpdate", "i", 0) == 1, "OnPlayerUpdate keeps the player synced by default");
+    Check(pawn_call_public("OnPlayerCommandText", "is", 0, "/x") == 0, "OnPlayerCommandText is not handled by default");
+    Check(pawn_call_public("OnDialogResponse", "iiiis", 0, 1, 1, 0, "") == 0, "OnDialogResponse is not handled by default");
+    Check(pawn_call_public("OnPlayerClickTextDraw", "ii", 0, 1) == 0, "OnPlayerClickTextDraw is not handled by default");
+    Check(pawn_call_public("OnRconCommand", "s", "x") == 0, "OnRconCommand is not handled by default");
+    Check(pawn_call_public("CustomPlain", "i", 0) == 1, "custom callbacks return 1 by default");
+    Check(pawn_call_public("CustomZero", "i", 0) == 0, "DEFINE_HOOK_RETURN 0");
+    Check(pawn_call_public("CustomValue", "i", 0) == 42, "DEFINE_HOOK_RETURN 42");
+
+    pawn_call_public("OnSomethingHappen", "i", 0);
+    CheckTrail("s!", "custom abbreviation");
+
+    pawn_call_public("OnPlayerEnterDynamicArea", "ii", 0, 0);
+    pawn_call_public("OnPlayerEnterDynamicCP", "ii", 0, 0);
+    pawn_call_public("OnPlayerEnterCheckpoint", "i", 0);
+    CheckTrail("adc", "built-in short names");
+
+    new Float:before = GetGravity();
+    SetGravity(0.5);
+    new Float:gravity = GetGravity();
+    CheckTrail("21", "native hooks run once, the last one included first");
+    Check(gravity == 3.0, "native hooks change the arguments");
+    SetGravity(before);
+
+    printf("PP_HOOKS_TEST_RESULT failures=%d", failures);
+    SetTimer("Finish", 1, false);
+    return 1;
+}
+
+forward Finish();
+public Finish()
+{
+    SendRconCommand("exit");
+}

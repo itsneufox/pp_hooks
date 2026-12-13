@@ -1,64 +1,112 @@
-# pawn-plus-hooks
+# pp-hooks
 
-[![sampctl](https://shields.southcla.ws/badge/sampctl-pawn--plus--hooks-2f2f2f.svg?style=for-the-badge)](https://github.com/AGraber/pawn-plus-hooks)
+Hooks for public callbacks and native functions, using [PawnPlus](https://github.com/IS4Code/PawnPlus).
 
+This is a fork of [pawn-plus-hooks](https://github.com/AGraber/pawn-plus-hooks) by AGraber. See the [changelog](CHANGELOG.md) for what is different.
 
 ## Installation
 
-Simply install to your project:
+1. Install [PawnPlus](https://github.com/IS4Code/PawnPlus) (include and plugin) and [y_unique](https://github.com/AGraber/y_unique) (the `YSI-Coding` folder)
+2. Copy `pp_hooks.inc` and `pp-hooks.inc` into your include folder
+3. Include it: `#include <pp_hooks>`
 
-```bash
-sampctl package install AGraber/pawn-plus-commands
-```
-
-Include in your code and begin using the library:
-
-```pawn
-#include <PawnPlusCMD>
-```
+It can't be used together with YSI's y_hooks.
 
 ## Usage
 
-If you're familiar with y_hooks then the syntax will be familiar:
-
 ```pawn
-#include <pp-hooks>
-hook OnPlayerEnterDynArea(playerid, areaid)
+#include <pp_hooks>
+hook OnPlayerConnect(playerid)
 {
-    new string[145];
-    format(string, sizeof string, "You entered area id %d", areaid);
-    SendClientMessage(playerid, -1, string);
+    SendClientMessage(playerid, -1, "Welcome!");
+    return 0;
 }
 
-
-#include <pp-hooks>
-hook OnPlayerEnterDynArea(playerid, areaid)
+// Include it again before hooking the same callback another time
+#include <pp_hooks>
+hook OnPlayerConnect(playerid)
 {
-    printf("playerid %d entered areaid %d", playerid, areaid);
-}
-
-hook native SetPlayerPos(playerid, Float:x, Float:y, Float:z)
-{
-    // Not recursive: calls next hook or the native
-    return SetPlayerPos(playerid, x, y, z + 1.0);
-}
-
-hook ret OnPlayerUpdate(&ret, playerid)
-{
-    if(IsPlayerCheating(playerid))
-    {
-        // set return to 0 to desync
-        ret = 0;
-        // return non-zero to use that ret value
-        return 1;
-    }
+    printf("%d connected", playerid);
+    return 0;
 }
 ```
 
-You can change the default hook method (used by the `hook` and `hook public` macros) by defining `PP_DEFAULT_PUBLIC_HOOK_METHOD` to the desired method.
+Hooks run in the order they are included, followed by the callback itself:
 
-If the hook returns a non-zero value, the following hooks and the base callback won't be executed and that value (or the one at ret if it's a `ret` hook) will be returned.
+* `return 0` continues with the next hook
+* Any other value stops there, and becomes the result of the callback
 
-# Thanks
-- Y_Less: YSI macros used for reference
-- IllidanS4: PawnPlus
+This is different from y_hooks, where `return 1` continues.
+
+### Choosing the result
+
+To stop with any result, including 0, use `hook ret`. Set `ret` and return a non-zero value:
+
+```pawn
+#include <pp_hooks>
+hook ret OnPlayerUpdate(&ret, playerid)
+{
+    if (IsPlayerCheating(playerid))
+    {
+        ret = 0; // Desync the player
+        return 1; // Stop here and use ret
+    }
+    return 0;
+}
+```
+
+### Callbacks that only exist as hooks
+
+If the script doesn't have the callback itself and no hook stops the chain, the result is 1.
+These return 0 instead, since 1 means that the script handled them: `OnPlayerCommandText`, `OnDialogResponse`, `OnRconCommand`, `OnPlayerClickTextDraw` and `OnPlayerClickPlayerTextDraw`.
+
+For your own callbacks you can choose another value (without a semicolon):
+
+```pawn
+DEFINE_HOOK_RETURN(OnPlayerPressButton, 0)
+```
+
+### Natives
+
+```pawn
+#include <pp_hooks>
+hook native SetPlayerPos(playerid, Float:x, Float:y, Float:z)
+{
+    // Calls the next hook, or the native itself
+    return SetPlayerPos(playerid, x, y, z + 1.0);
+}
+```
+
+Native hooks run the other way around: the last one included is called first.
+
+### Short names
+
+Long callback names can be shortened, for example `OnPlayerEnterDynArea` for `OnPlayerEnterDynamicArea`:
+
+| Short | Long | Short | Long |
+|---|---|---|---|
+| `CP` | `Checkpoint` | `TD` | `TextDraw` |
+| `Cnt` | `Container` | `Upd` | `Update` |
+| `Inv` | `Inventory` | `Obj` | `Object` |
+| `Dyn` | `Dynamic` | `Cmd` | `Command` |
+
+Only one short name per callback is replaced. Add your own with `DEFINE_HOOK_REPLACEMENT(Something, Smt)`, also without a semicolon.
+
+### Options
+
+Define these before the first include:
+
+* `PP_DEFAULT_PUBLIC_HOOK_METHOD`: the PawnPlus handler type used by `hook` (default: `handler_default`)
+* `PPHOOKS_WAIT_TICK`: wait one tick before setting up the hooks
+
+## Tests
+
+```bash
+python3 tests/run.py --server-root /path/to/openmp-server --include-dir /path/to/includes
+```
+
+## Thanks
+
+* AGraber: the original pawn-plus-hooks
+* Y_Less: YSI macros used for reference
+* IllidanS4: PawnPlus

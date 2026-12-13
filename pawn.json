@@ -1,10 +1,10 @@
 {
-	"user": "AGraber",
+	"user": "itsneufox",
 	"repo": "pp-hooks",
-	"entry": "test.pwn",
-	"output": "test.amx",
+	"entry": "tests/hooks.pwn",
+	"output": "tests/hooks.amx",
 	"dependencies": [
-		"IllidanS4/PawnPlus",
+		"IS4Code/PawnPlus",
 		"AGraber/y_unique"
 	]
 }
