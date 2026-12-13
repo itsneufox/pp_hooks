@@ -5,12 +5,17 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
 LIBRARY = Path(__file__).resolve().parents[1]
+WINDOWS = sys.platform == "win32"
+EXECUTABLE = ".exe" if WINDOWS else ""
+MODULE = ".dll" if WINDOWS else ".so"
 
 
 def run_until_result(command, cwd, timeout=60):
@@ -49,17 +54,19 @@ def main():
     args = parser.parse_args()
     server_root = args.server_root.resolve()
 
-    with tempfile.TemporaryDirectory(prefix="pp_hooks-") as temporary:
+    # Windows only allows symbolic links with special rights.
+    link = shutil.copy if WINDOWS else os.symlink
+    with tempfile.TemporaryDirectory(prefix="pp_hooks-", ignore_cleanup_errors=True) as temporary:
         runtime = Path(temporary)
         for directory in ("components", "plugins", "gamemodes"):
             (runtime / directory).mkdir()
         components = server_root / "components"
         if (components / "LINUX/default").is_dir():
             components = components / "LINUX/default"
-        for component in components.glob("*.so"):
-            (runtime / "components" / component.name).symlink_to(component)
+        for component in components.glob(f"*{MODULE}"):
+            link(component, runtime / "components" / component.name)
         for plugin in ("crashdetect", "PawnPlus"):
-            (runtime / "plugins" / f"{plugin}.so").symlink_to(server_root / "plugins" / f"{plugin}.so")
+            link(server_root / "plugins" / f"{plugin}{MODULE}", runtime / "plugins" / f"{plugin}{MODULE}")
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as port_probe:
             port_probe.bind(("127.0.0.1", 0))
             port = port_probe.getsockname()[1]
@@ -76,7 +83,7 @@ def main():
         environment["LD_LIBRARY_PATH"] = str(server_root / "qawno")
         build = subprocess.run(
             [
-                str(server_root / "qawno/pawncc"), str(LIBRARY / "tests/hooks.pwn"), f"-i{LIBRARY}",
+                str(server_root / f"qawno/pawncc{EXECUTABLE}"), str(LIBRARY / "tests/hooks.pwn"), f"-i{LIBRARY}",
                 *(f"-i{directory.resolve()}" for directory in args.include_dir),
                 "-;+", "-(+", "-d3", "-Z+", f"-o{runtime / 'gamemodes/hooks.amx'}",
             ],
@@ -85,7 +92,7 @@ def main():
         if build.returncode or "warning " in build.stdout + build.stderr:
             print(build.stdout + build.stderr)
             raise SystemExit("hooks.pwn failed to compile or produced warnings")
-        returncode, output = run_until_result([str(server_root / "omp-server")], runtime)
+        returncode, output = run_until_result([str(server_root / f"omp-server{EXECUTABLE}")], runtime)
         if (
             returncode
             or "PP_HOOKS_TEST_RESULT failures=0" not in output

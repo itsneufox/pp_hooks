@@ -1,4 +1,4 @@
-// pp_hooks v2.0.0 - public and native function hooks using PawnPlus.
+// pp_hooks - public and native function hooks using PawnPlus.
 // Based on pawn-plus-hooks by AGraber.
 
 // The compiler only includes a file once when using -Z+. Including this file again
