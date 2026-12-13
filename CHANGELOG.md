@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* Features
+    * `HOOK_CONTINUE` and `HOOK_STOP`, which can be returned instead of 0 and 1
+
+* Misc
+    * Explain in the README what `return 0` does in callbacks such as `OnPlayerUpdate`
+
 ## v2.0.0 - 2026/12/13
 
 * Breaking

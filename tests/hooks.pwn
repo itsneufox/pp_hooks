@@ -53,6 +53,16 @@ hook ret StoppedRet(&ret, value) { Mark("a"); ret = value; return 1; }
 forward StoppedRet(value);
 public StoppedRet(value) { Mark("!"); return 5; }
 
+// The named results.
+#include <pp_hooks>
+hook NamedPlain(value) { Mark("a"); return value ? HOOK_STOP : HOOK_CONTINUE; }
+forward NamedPlain(value);
+public NamedPlain(value) { Mark("!"); return 5; }
+#include <pp_hooks>
+hook ret NamedRet(&ret, value) { Mark("a"); ret = 0; return value ? HOOK_STOP : HOOK_CONTINUE; }
+forward NamedRet(value);
+public NamedRet(value) { Mark("!"); return 5; }
+
 // Callbacks that only exist as hooks.
 #include <pp_hooks>
 hook OnPlayerText(playerid, text[]) { return Mark("t"); }
@@ -135,6 +145,15 @@ public OnGameModeInit()
     CheckTrail("ab!", "zero continues the chain in order");
     Check(pawn_call_public("StoppedRet", "i", 0) == 0, "ret hook can stop with 0");
     CheckTrail("a", "ret hook stops the chain");
+
+    Check(pawn_call_public("NamedPlain", "i", 0) == 5, "HOOK_CONTINUE uses the result of the callback");
+    CheckTrail("a!", "HOOK_CONTINUE continues");
+    Check(pawn_call_public("NamedPlain", "i", 1) == 1, "HOOK_STOP returns 1");
+    CheckTrail("a", "HOOK_STOP stops");
+    Check(pawn_call_public("NamedRet", "i", 0) == 5, "ret is not used with HOOK_CONTINUE");
+    CheckTrail("a!", "HOOK_CONTINUE continues in a ret hook");
+    Check(pawn_call_public("NamedRet", "i", 1) == 0, "HOOK_STOP uses ret");
+    CheckTrail("a", "HOOK_STOP stops in a ret hook");
 
     Check(pawn_call_public("OnPlayerText", "is", 0, "hi") == 1, "OnPlayerText allows the message by default");
     CheckTrail("t", "hook without a callback is called once");

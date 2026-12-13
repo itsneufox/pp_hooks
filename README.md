@@ -19,7 +19,7 @@ It can't be used together with YSI's y_hooks.
 hook OnPlayerConnect(playerid)
 {
     SendClientMessage(playerid, -1, "Welcome!");
-    return 0;
+    return HOOK_CONTINUE;
 }
 
 // Include it again before hooking the same callback another time
@@ -27,20 +27,22 @@ hook OnPlayerConnect(playerid)
 hook OnPlayerConnect(playerid)
 {
     printf("%d connected", playerid);
-    return 0;
+    return HOOK_CONTINUE;
 }
 ```
 
 Hooks run in the order they are included, followed by the callback itself:
 
-* `return 0` continues with the next hook
-* Any other value stops there, and becomes the result of the callback
+* `return HOOK_CONTINUE` (0) continues with the next hook
+* `return HOOK_STOP` (1) stops there, and the callback returns 1. Any other value than 0 does the same, with that value as the result
 
 This is different from y_hooks, where `return 1` continues.
 
+**Be careful when you move an existing callback into a hook:** `return 0` doesn't make the callback return 0, it only continues. For example, `return 0` in `OnPlayerUpdate` normally stops the player from being synced, but in a plain hook it does nothing. Use `hook ret` for that.
+
 ### Choosing the result
 
-To stop with any result, including 0, use `hook ret`. Set `ret` and return a non-zero value:
+To stop with any result, including 0, use `hook ret`. Here `ret` is what the callback returns, and the hook's own `return` only says whether to stop:
 
 ```pawn
 #include <pp_hooks>
@@ -48,10 +50,10 @@ hook ret OnPlayerUpdate(&ret, playerid)
 {
     if (IsPlayerCheating(playerid))
     {
-        ret = 0; // Desync the player
-        return 1; // Stop here and use ret
+        ret = 0; // OnPlayerUpdate returns 0: the player is not synced
+        return HOOK_STOP;
     }
-    return 0;
+    return HOOK_CONTINUE; // ret is not used
 }
 ```
 

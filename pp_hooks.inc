@@ -32,6 +32,11 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 
 #define hook%1(%2) forward PP_UNIQUE_NAME<@pH_%1@...>(%2);PP_UNIQUE_NAME<@pH_%1@...>(%2)
 
+// What a hook returns. In a plain hook, any other value than 0 also stops, and becomes the
+// result of the callback. In a ret hook, `ret` is the result.
+#define HOOK_CONTINUE (0)
+#define HOOK_STOP (1)
+
 #if !defined PP_DEFAULT_PUBLIC_HOOK_METHOD
 	#define PP_DEFAULT_PUBLIC_HOOK_METHOD handler_default
 #endif
@@ -96,7 +101,7 @@ public _pp@on_init@PPHooks()
 
 	ReplacementList = list_new();
 
-	// Older PawnPlus versions need this on Linux for native hooks. Newer ones don't have it.
+	// Without this, calling a native from its own hook can crash the server.
 	if(pawn_native_exists("pp_native_hook_recursive"))
 	{
 		pawn_call_native("pp_native_hook_recursive", "i", false);
