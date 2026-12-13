@@ -118,3 +118,7 @@ python3 tests/run.py --server-root /path/to/openmp-server --include-dir /path/to
 * AGraber: the original pawn-plus-hooks
 * Y_Less: YSI macros used for reference
 * IllidanS4: PawnPlus
+
+## License
+
+[MIT](LICENSE)

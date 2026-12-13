@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           mkdir -p release-files
           package="pp_hooks-${TAG_NAME}"
-          files=(pp_hooks.inc README.md CHANGELOG.md)
+          files=(pp_hooks.inc README.md CHANGELOG.md LICENSE)
           git archive --format=zip --prefix="${package}/" \
             --output="release-files/${package}.zip" HEAD -- "${files[@]}"
           git archive --format=tar.gz --prefix="${package}/" \

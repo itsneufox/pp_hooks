@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* Misc
+    * Add the MIT license
+
 ## v2.1.0 - 2026/12/13
 
 * Features
