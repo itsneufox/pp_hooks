@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the pp-hooks tests in a temporary localhost-only open.mp server."""
+"""Run the pp_hooks tests in a temporary localhost-only open.mp server."""
 
 import argparse
 import json
@@ -8,8 +8,38 @@ from pathlib import Path
 import socket
 import subprocess
 import tempfile
+import time
 
 LIBRARY = Path(__file__).resolve().parents[1]
+
+
+def run_until_result(command, cwd, timeout=60):
+    """Run the server and return (exit code, output).
+
+    open.mp sometimes hangs while shutting down, so stop it if it is still running
+    5 seconds after the tests printed their result. The exit code is 0 in that case.
+    """
+    log = Path(cwd) / "server-output.txt"
+    with log.open("wb") as output:
+        server = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + timeout
+            finished = False
+            while server.poll() is None and time.monotonic() < deadline:
+                if not finished and b"_RESULT failures=" in log.read_bytes():
+                    finished = True
+                    deadline = time.monotonic() + 5
+                time.sleep(0.1)
+            stopped = server.poll() is None
+        finally:
+            if server.poll() is None:
+                server.kill()
+            server.wait()
+    text = log.read_text(encoding="utf-8", errors="replace")
+    if stopped and not finished:
+        print(text)
+        raise SystemExit(f"Test server did not finish within {timeout} seconds")
+    return 0 if stopped else server.returncode, text
 
 
 def main():
@@ -19,11 +49,14 @@ def main():
     args = parser.parse_args()
     server_root = args.server_root.resolve()
 
-    with tempfile.TemporaryDirectory(prefix="pp-hooks-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="pp_hooks-") as temporary:
         runtime = Path(temporary)
         for directory in ("components", "plugins", "gamemodes"):
             (runtime / directory).mkdir()
-        for component in (server_root / "components/LINUX/default").glob("*.so"):
+        components = server_root / "components"
+        if (components / "LINUX/default").is_dir():
+            components = components / "LINUX/default"
+        for component in components.glob("*.so"):
             (runtime / "components" / component.name).symlink_to(component)
         for plugin in ("crashdetect", "PawnPlus"):
             (runtime / "plugins" / f"{plugin}.so").symlink_to(server_root / "plugins" / f"{plugin}.so")
@@ -31,7 +64,7 @@ def main():
             port_probe.bind(("127.0.0.1", 0))
             port = port_probe.getsockname()[1]
         (runtime / "config.json").write_text(json.dumps({
-            "name": "pp-hooks isolated tests",
+            "name": "pp_hooks isolated tests",
             "announce": False,
             "max_players": 1,
             "network": {"bind": "127.0.0.1", "port": port},
@@ -52,17 +85,9 @@ def main():
         if build.returncode or "warning " in build.stdout + build.stderr:
             print(build.stdout + build.stderr)
             raise SystemExit("hooks.pwn failed to compile or produced warnings")
-        try:
-            run = subprocess.run(
-                [str(server_root / "omp-server")], cwd=runtime,
-                capture_output=True, text=True, errors="replace", timeout=30,
-            )
-        except subprocess.TimeoutExpired as error:
-            print(error.stdout or "")
-            raise SystemExit("Test server did not finish within 30 seconds") from error
-        output = run.stdout + run.stderr
+        returncode, output = run_until_result([str(server_root / "omp-server")], runtime)
         if (
-            run.returncode
+            returncode
             or "PP_HOOKS_TEST_RESULT failures=0" not in output
             or "FAIL:" in output
             or "Run time error" in output

@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.0.0 - 2026/12/13
+
+* Breaking
+    * Renamed to pp_hooks. `pp-hooks.inc` is removed: use `#include <pp_hooks>`
+    * Requires [pp_unique](https://github.com/itsneufox/pp_unique) instead of y_unique
+
+* Fixes
+    * Hooks in a filterscript could stop other scripts from getting a callback, such as `OnPlayerTakeDamage` and `OnPlayerEditObject`. This was introduced in v1.0.0
+    * `OnPlayerEnterDynamicRaceCP` and other names with `DynamicRaceCP` were changed to `DynamicRaceCheckpoint`, so those hooks never ran
+    * Hooking a native that doesn't exist disabled the hooks after it
+    * A list was never freed when unloading a script
+
+* Misc
+    * More than 1000 hooks are possible, up to 10000
+
 ## v1.0.0 - 2026/12/13
 
 First release of this fork, based on AGraber's pawn-plus-hooks.

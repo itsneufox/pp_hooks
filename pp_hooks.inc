@@ -1,4 +1,4 @@
-// pp-hooks v1.0.0 - public and native function hooks using PawnPlus.
+// pp_hooks v2.0.0 - public and native function hooks using PawnPlus.
 // Based on pawn-plus-hooks by AGraber.
 
 // The compiler only includes a file once when using -Z+. Including this file again
@@ -12,7 +12,7 @@
 #endif
 
 #include <PawnPlus>
-#include <YSI-Coding\y_unique>
+#include <pp_unique>
 
 #if defined _pp_hooks_included
 	#endinput
@@ -23,13 +23,14 @@ native pawn_call_public_s(ConstAmxString:function, const format[], AnyTag:...) =
 native CallbackHandler:pawn_register_callback_s(ConstAmxString:callback, ConstAmxString:handler, handler_flags:flags=handler_default, const additional_format[]="", AnyTag:...) = pawn_register_callback;
 native NativeHook:pawn_add_hook_s(ConstAmxString:function, const format[], ConstAmxString:handler, const additional_format[]="", AnyTag:...) = pawn_add_hook;
 native pawn_public_exists_s(ConstAmxString:function) = pawn_public_exists;
+native pawn_native_exists_s(ConstAmxString:function) = pawn_native_exists;
 native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn_create_callback;
 
 #define @pH_public%0\32;%1(%2);%3(%4) @pH_%0%1(%2);@pH_%0%1(%2)
 #define @pH_native%0\32;%1(%2);%3(%4) @Hp_%0%1(%2);@Hp_%0%1(%2)
 #define @pH_ret%0\32;%1(%2);%3(%4) @p_H%0%1(%2);@p_H%0%1(%2)
 
-#define hook%1(%2) forward UNIQUE_FUNCTION<@pH_%1@...>(%2);UNIQUE_FUNCTION<@pH_%1@...>(%2)
+#define hook%1(%2) forward PP_UNIQUE_NAME<@pH_%1@...>(%2);PP_UNIQUE_NAME<@pH_%1@...>(%2)
 
 #if !defined PP_DEFAULT_PUBLIC_HOOK_METHOD
 	#define PP_DEFAULT_PUBLIC_HOOK_METHOD handler_default
@@ -54,18 +55,31 @@ DEFINE_HOOK_REPLACEMENT__(TextDraw  , TD )
 DEFINE_HOOK_REPLACEMENT__(Update    , Upd)
 DEFINE_HOOK_REPLACEMENT__(Object    , Obj)
 DEFINE_HOOK_REPLACEMENT__(Command   , Cmd)
+// The streamer plugin really uses CP in these names.
 DEFINE_HOOK_REPLACEMENT__(DynamicCP , DynamicCP)
+DEFINE_HOOK_REPLACEMENT__(DynamicRaceCP, DynamicRaceCP)
 
 // What a callback returns if it only exists as hooks and none of them stopped the chain.
 // Anything not listed returns 1: DEFINE_HOOK_RETURN(OnSomething, 0)
 #define DEFINE_HOOK_RETURN(%0,%1) forward @_pD%0(); public @_pD%0() { return %1; }
 
-// Returning 1 in these means that the script handled it.
+// Returning 1 in these means that the script handled it: the server then
+// doesn't call them in the other scripts.
 DEFINE_HOOK_RETURN(OnPlayerCommandText, 0)
 DEFINE_HOOK_RETURN(OnDialogResponse, 0)
 DEFINE_HOOK_RETURN(OnRconCommand, 0)
 DEFINE_HOOK_RETURN(OnPlayerClickTextDraw, 0)
 DEFINE_HOOK_RETURN(OnPlayerClickPlayerTextDraw, 0)
+DEFINE_HOOK_RETURN(OnIncomingConnection, 0)
+DEFINE_HOOK_RETURN(OnPlayerClickMap, 0)
+DEFINE_HOOK_RETURN(OnPlayerClickPlayer, 0)
+DEFINE_HOOK_RETURN(OnPlayerEditAttachedObject, 0)
+DEFINE_HOOK_RETURN(OnPlayerEditObject, 0)
+DEFINE_HOOK_RETURN(OnPlayerGiveDamage, 0)
+DEFINE_HOOK_RETURN(OnPlayerGiveDamageActor, 0)
+DEFINE_HOOK_RETURN(OnPlayerSelectObject, 0)
+DEFINE_HOOK_RETURN(OnPlayerTakeDamage, 0)
+DEFINE_HOOK_RETURN(OnVehicleDamageStatusUpdate, 0)
 
 static List:ReplacementList;
 
@@ -150,7 +164,7 @@ public _pp@on_init@PPHooks()
 	}
 
 	// The publics are sorted by name, which puts plain hooks before ret hooks. Order
-	// them by the number that y_unique gave them instead: the order they were included in.
+	// them by the number that pp_unique gave them instead: the order they were included in.
 	new List:ordered = list_new();
 	for(new i; i < public_count; ++i)
 	{
@@ -198,7 +212,17 @@ public _pp@on_init@PPHooks()
 			new String:callback = list_get_str_s(regex_results, 1);
 			PPHooks_DoReplacement(callback);
 
-			pawn_add_hook_s(callback, "-", public_name);
+			// Hooking a missing native is a run time error, which would skip the remaining hooks.
+			if(pawn_native_exists_s(callback))
+			{
+				pawn_add_hook_s(callback, "-", public_name);
+			}
+			else
+			{
+				new name[64];
+				str_get(callback, name);
+				printf("[PPHooks] Native `%s` does not exist: its hook is ignored", name);
+			}
 
 			list_delete(regex_results);
 		}
@@ -207,6 +231,7 @@ public _pp@on_init@PPHooks()
 	}
 
 	list_delete(ordered);
+	list_delete_deep(ReplacementList);
 	return 1;
 }
 

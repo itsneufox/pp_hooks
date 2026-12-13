@@ -1,6 +1,6 @@
-// Run by run.py. Tests pp-hooks with several hooks per callback.
+// Run by run.py. Tests pp_hooks with several hooks per callback.
 #include <open.mp>
-#include <pp-hooks> // The original file name
+#include <pp_hooks>
 
 new failures, trail[64];
 
@@ -67,6 +67,26 @@ hook OnPlayerClickTD(playerid, Text:clickedid) { return 0; }
 #include <pp_hooks>
 hook ret OnRconCommand(&ret, cmd[]) { return 0; }
 #include <pp_hooks>
+hook OnIncomingConnection(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerClickMap(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerClickPlayer(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerEditAttachedObject(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerEditObject(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerGiveDamage(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerGiveDamageActor(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerSelectObject(playerid) { return 0; }
+#include <pp_hooks>
+hook OnPlayerTakeDamage(playerid) { return 0; }
+#include <pp_hooks>
+hook OnVehicleDamageStatusUpdate(playerid) { return 0; }
+#include <pp_hooks>
 hook CustomPlain(value) { return 0; }
 DEFINE_HOOK_RETURN(CustomZero, 0)
 DEFINE_HOOK_RETURN(CustomValue, 42)
@@ -89,6 +109,15 @@ hook OnPlayerEnterDynArea(playerid, areaid) { return Mark("a"); }
 hook OnPlayerEnterDynCP(playerid, checkpointid) { return Mark("d"); }
 #include <pp_hooks>
 hook OnPlayerEnterCP(playerid) { return Mark("c"); }
+
+// The streamer plugin's own CP names.
+#include <pp_hooks>
+hook OnPlayerEnterDynamicRaceCP(playerid, checkpointid) { return Mark("r"); }
+
+// A native that doesn't exist must not disable the hooks after it.
+native DoesNotExist(value);
+#include <pp_hooks>
+hook native DoesNotExist(value) { return 1; }
 
 // Native hooks call the next hook, and finally the native.
 #include <pp_hooks>
@@ -114,6 +143,22 @@ public OnGameModeInit()
     Check(pawn_call_public("OnDialogResponse", "iiiis", 0, 1, 1, 0, "") == 0, "OnDialogResponse is not handled by default");
     Check(pawn_call_public("OnPlayerClickTextDraw", "ii", 0, 1) == 0, "OnPlayerClickTextDraw is not handled by default");
     Check(pawn_call_public("OnRconCommand", "s", "x") == 0, "OnRconCommand is not handled by default");
+    static const handled[][] = {
+        "OnIncomingConnection",
+        "OnPlayerClickMap",
+        "OnPlayerClickPlayer",
+        "OnPlayerEditAttachedObject",
+        "OnPlayerEditObject",
+        "OnPlayerGiveDamage",
+        "OnPlayerGiveDamageActor",
+        "OnPlayerSelectObject",
+        "OnPlayerTakeDamage",
+        "OnVehicleDamageStatusUpdate"
+    };
+    for (new i; i < sizeof handled; i++)
+    {
+        Check(pawn_call_public(handled[i], "iiiiiii", 0, 0, 0, 0, 0, 0, 0) == 0, handled[i]);
+    }
     Check(pawn_call_public("CustomPlain", "i", 0) == 1, "custom callbacks return 1 by default");
     Check(pawn_call_public("CustomZero", "i", 0) == 0, "DEFINE_HOOK_RETURN 0");
     Check(pawn_call_public("CustomValue", "i", 0) == 42, "DEFINE_HOOK_RETURN 42");
@@ -125,6 +170,8 @@ public OnGameModeInit()
     pawn_call_public("OnPlayerEnterDynamicCP", "ii", 0, 0);
     pawn_call_public("OnPlayerEnterCheckpoint", "i", 0);
     CheckTrail("adc", "built-in short names");
+    pawn_call_public("OnPlayerEnterDynamicRaceCP", "ii", 0, 0);
+    CheckTrail("r", "streamer race checkpoint names");
 
     new Float:before = GetGravity();
     SetGravity(0.5);

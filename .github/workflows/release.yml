@@ -1,4 +1,4 @@
-name: Release pp-hooks
+name: Release pp_hooks
 
 on:
   push:
@@ -40,8 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-files
-          package="pp-hooks-${TAG_NAME}"
-          files=(pp_hooks.inc pp-hooks.inc README.md CHANGELOG.md)
+          package="pp_hooks-${TAG_NAME}"
+          files=(pp_hooks.inc README.md CHANGELOG.md)
           git archive --format=zip --prefix="${package}/" \
             --output="release-files/${package}.zip" HEAD -- "${files[@]}"
           git archive --format=tar.gz --prefix="${package}/" \
@@ -71,7 +71,7 @@ jobs:
           release_args=(
             "$TAG_NAME"
             --verify-tag
-            --title "pp-hooks ${TAG_NAME}"
+            --title "pp_hooks ${TAG_NAME}"
             --notes-file release-notes.md
             --generate-notes
           )

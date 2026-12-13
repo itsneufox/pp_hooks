@@ -1,4 +1,4 @@
-# pp-hooks
+# pp_hooks
 
 Hooks for public callbacks and native functions, using [PawnPlus](https://github.com/IS4Code/PawnPlus).
 
@@ -6,8 +6,8 @@ This is a fork of [pawn-plus-hooks](https://github.com/AGraber/pawn-plus-hooks) 
 
 ## Installation
 
-1. Install [PawnPlus](https://github.com/IS4Code/PawnPlus) (include and plugin) and [y_unique](https://github.com/AGraber/y_unique) (the `YSI-Coding` folder)
-2. Copy `pp_hooks.inc` and `pp-hooks.inc` into your include folder
+1. Install [PawnPlus](https://github.com/IS4Code/PawnPlus) (include and plugin) and [pp_unique](https://github.com/itsneufox/pp_unique)
+2. Copy `pp_hooks.inc` into your include folder
 3. Include it: `#include <pp_hooks>`
 
 It can't be used together with YSI's y_hooks.
@@ -58,9 +58,14 @@ hook ret OnPlayerUpdate(&ret, playerid)
 ### Callbacks that only exist as hooks
 
 If the script doesn't have the callback itself and no hook stops the chain, the result is 1.
-These return 0 instead, since 1 means that the script handled them: `OnPlayerCommandText`, `OnDialogResponse`, `OnRconCommand`, `OnPlayerClickTextDraw` and `OnPlayerClickPlayerTextDraw`.
+These return 0 instead, since 1 means that the script handled them and other scripts don't need them anymore:
 
-For your own callbacks you can choose another value (without a semicolon):
+* `OnPlayerCommandText`, `OnRconCommand`, `OnDialogResponse`, `OnIncomingConnection`
+* `OnPlayerClickTextDraw`, `OnPlayerClickPlayerTextDraw`, `OnPlayerClickMap`, `OnPlayerClickPlayer`
+* `OnPlayerTakeDamage`, `OnPlayerGiveDamage`, `OnPlayerGiveDamageActor`, `OnVehicleDamageStatusUpdate`
+* `OnPlayerEditObject`, `OnPlayerEditAttachedObject`, `OnPlayerSelectObject`
+
+For your own callbacks you can choose another value (without a semicolon, and with the full callback name):
 
 ```pawn
 DEFINE_HOOK_RETURN(OnPlayerPressButton, 0)
@@ -78,6 +83,7 @@ hook native SetPlayerPos(playerid, Float:x, Float:y, Float:z)
 ```
 
 Native hooks run the other way around: the last one included is called first.
+They apply to calls from every script on the server. Hooks on natives that don't exist are ignored, with a message in the log.
 
 ### Short names
 
