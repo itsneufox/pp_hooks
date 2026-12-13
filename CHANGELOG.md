@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.1.0 - 2026/12/13
 
 * Features
     * `HOOK_CONTINUE` and `HOOK_STOP`, which can be returned instead of 0 and 1
