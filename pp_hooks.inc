@@ -22,6 +22,7 @@
 native pawn_call_public_s(ConstAmxString:function, const format[], AnyTag:...) = pawn_call_public;
 native CallbackHandler:pawn_register_callback_s(ConstAmxString:callback, ConstAmxString:handler, handler_flags:flags=handler_default, const additional_format[]="", AnyTag:...) = pawn_register_callback;
 native NativeHook:pawn_add_hook_s(ConstAmxString:function, const format[], ConstAmxString:handler, const additional_format[]="", AnyTag:...) = pawn_add_hook;
+native NativeHook:pawn_add_filter_s(ConstAmxString:function, const format[], ConstAmxString:handler, filter_type:type=filter_in, const additional_format[]="", AnyTag:...) = pawn_add_filter;
 native pawn_public_exists_s(ConstAmxString:function) = pawn_public_exists;
 native pawn_native_exists_s(ConstAmxString:function) = pawn_native_exists;
 native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn_create_callback;
@@ -35,6 +36,15 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @pH_late%0\32;%1(%2);%3(%4) @lH_%0%1(%2);@lH_%0%1(%2)
 #define @lH_native%0\32;%1(%2);%3(%4) @Hl_%0%1(%2);@Hl_%0%1(%2)
 #define @lH_ret%0\32;%1(%2);%3(%4) @l_H%0%1(%2);@l_H%0%1(%2)
+
+// @fF_ stores the parameter list of a filter, which is where its argument types come from.
+#define @pH_filter%0\32;%1(%2);%3(%4) @fF_%0%1();@fF_%0%1(){PPHooks_FilterParams(#(%2));}forward @Fi_%0%1(%2);@Fi_%0%1(%2)
+#define @eH_filter%0\32;%1(%2);%3(%4) @fF_%0%1();@fF_%0%1(){PPHooks_FilterParams(#(%2));}forward @Ei_%0%1(%2);@Ei_%0%1(%2)
+#define @lH_filter%0\32;%1(%2);%3(%4) @fF_%0%1();@fF_%0%1(){PPHooks_FilterParams(#(%2));}forward @Li_%0%1(%2);@Li_%0%1(%2)
+#define @fF_out%0\32; @fF_
+#define @Fi_out%0\32;%1(%2);%3(%4) @Fo_%0%1(%2);@Fo_%0%1(%2)
+#define @Ei_out%0\32;%1(%2);%3(%4) @Eo_%0%1(%2);@Eo_%0%1(%2)
+#define @Li_out%0\32;%1(%2);%3(%4) @Lo_%0%1(%2);@Lo_%0%1(%2)
 
 #define hook%1(%2) forward PP_UNIQUE_NAME<@pH_%1@...>(%2);PP_UNIQUE_NAME<@pH_%1@...>(%2)
 
@@ -58,6 +68,13 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @lH_%0\32; @lH_
 #define @l_H%0\32; @l_H
 #define @Hl_%0\32; @Hl_
+#define @fF_%0\32; @fF_
+#define @Fi_%0\32; @Fi_
+#define @Fo_%0\32; @Fo_
+#define @Ei_%0\32; @Ei_
+#define @Eo_%0\32; @Eo_
+#define @Li_%0\32; @Li_
+#define @Lo_%0\32; @Lo_
 
 // Let hooks use a short name: DEFINE_HOOK_REPLACEMENT(Checkpoint, CP)
 #define DEFINE_HOOK_REPLACEMENT(%0,%1) DEFINE_HOOK_REPLACEMENT__(%0,%1)
@@ -104,14 +121,17 @@ DEFINE_HOOK_RETURN(OnVehicleDamageStatusUpdate, 0)
 #define PPHOOKS_CALLBACK (8)
 #define PPHOOKS_NATIVE (16)
 #define PPHOOKS_RET (32)
+#define PPHOOKS_FILTER (64)
+#define PPHOOKS_OUT (128)
 
-// handler_after_base | handler_base_unhandled: runs after the callback, whatever it returned.
-// Older PawnPlus includes don't have these names.
+// handler_after_base | handler_base_unhandled, which older PawnPlus includes don't have.
 #define PPHOOKS_LATE_FLAGS (handler_flags:48)
 
 static List:ReplacementList;
+static PPHooks_Params[512];
 
 forward bool:PPHooks_LateSupported();
+forward bool:PPHooks_FilterFormat(const params[], types[], size = sizeof types);
 
 forward _pp@on_init@PPHooks();
 public _pp@on_init@PPHooks()
@@ -196,8 +216,7 @@ public _pp@on_init@PPHooks()
 		}
 	}
 
-	// Callbacks run their handlers in the order they were registered. Early hooks are put in
-	// front of every other handler, so they are added from last to first.
+	// Each early hook is put in front of the others, so add them from last to first.
 	for(new i = count - 1; i >= 0; --i)
 	{
 		PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_CALLBACK | PPHOOKS_EARLY, late_supported);
@@ -222,18 +241,21 @@ public _pp@on_init@PPHooks()
 	return 1;
 }
 
-// The kind of hook a public is, from the first characters of its name, or -1.
+// Returns the PPHOOKS_ flags of a hook, or -1 for other publics.
 PPHooks_GetType(String:public_name)
 {
 	if(str_len(public_name) < 5 || str_getc(public_name, 0) != '@') return -1;
 
 	new name[5];
 	str_get(public_name, name, sizeof name, 0, 4);
-	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_"};
+	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_", "@Fi_", "@Fo_", "@Ei_", "@Eo_", "@Li_", "@Lo_"};
 	static const types[] = {
 		PPHOOKS_CALLBACK | PPHOOKS_NORMAL, PPHOOKS_CALLBACK | PPHOOKS_NORMAL | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_NORMAL,
 		PPHOOKS_CALLBACK | PPHOOKS_EARLY, PPHOOKS_CALLBACK | PPHOOKS_EARLY | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_EARLY,
-		PPHOOKS_CALLBACK | PPHOOKS_LATE, PPHOOKS_CALLBACK | PPHOOKS_LATE | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_LATE
+		PPHOOKS_CALLBACK | PPHOOKS_LATE, PPHOOKS_CALLBACK | PPHOOKS_LATE | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_LATE,
+		PPHOOKS_NATIVE | PPHOOKS_NORMAL | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_NORMAL | PPHOOKS_FILTER | PPHOOKS_OUT,
+		PPHOOKS_NATIVE | PPHOOKS_EARLY | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_EARLY | PPHOOKS_FILTER | PPHOOKS_OUT,
+		PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER | PPHOOKS_OUT
 	};
 	for(new i; i < sizeof prefixes; ++i)
 	{
@@ -242,7 +264,6 @@ PPHooks_GetType(String:public_name)
 	return -1;
 }
 
-// Registers the hook if it is of the given kind and level.
 PPHooks_Register(index, kind, bool:late_supported)
 {
 	new String:public_name = amx_public_name_s(index);
@@ -263,7 +284,11 @@ PPHooks_Register(index, kind, bool:late_supported)
 		// Hooking a missing native is a run time error, which would skip the remaining hooks.
 		if(pawn_native_exists_s(callback))
 		{
-			pawn_add_hook_s(callback, "-", public_name);
+			if(type & PPHOOKS_FILTER)
+			{
+				PPHooks_RegisterFilter(callback, public_name, (type & PPHOOKS_OUT) ? filter_out : filter_in);
+			}
+			else pawn_add_hook_s(callback, "-", public_name);
 		}
 		else
 		{
@@ -289,7 +314,76 @@ PPHooks_Register(index, kind, bool:late_supported)
 	str_delete(public_name);
 }
 
-// Older PawnPlus versions ignore the late flags and run the handler before the callback.
+stock PPHooks_FilterParams(const params[])
+{
+	PPHooks_Params[0] = EOS;
+	// Remove the parentheses. The macro adds them because # stops at a comma otherwise.
+	strcat(PPHooks_Params, params[1]);
+	PPHooks_Params[strlen(PPHooks_Params) - 1] = EOS;
+}
+
+PPHooks_RegisterFilter(String:native_name, String:public_name, filter_type:type)
+{
+	// `@Fi_SetPlayerPos@012` -> `@fF_SetPlayerPos@012`
+	new String:params_name = str_cat(str_new("@fF_"), str_sub(public_name, 4));
+	pawn_call_public_s(params_name, "");
+	str_delete(params_name);
+
+	new types[33];
+	if(PPHooks_FilterFormat(PPHooks_Params, types))
+	{
+		pawn_add_filter_s(native_name, types, public_name, type);
+	}
+	else
+	{
+		new name[64];
+		str_get(native_name, name);
+		printf("[PPHooks] Filter on `%s` is ignored: it needs `&result` first, then `&value`, `text[]` or `reference[1]` for each argument", name);
+	}
+}
+
+// `&result, &playerid, const text[]` -> "is"
+bool:PPHooks_FilterFormat(const params[], types[], size = sizeof types)
+{
+	new count, pos;
+	while(params[pos])
+	{
+		new bool:is_ref, bool:is_array, bool:is_cell, bool:is_const, bool:is_rest, depth;
+		while(params[pos] == ' ' || params[pos] == '\t') pos++;
+		is_ref = params[pos] == '&';
+		is_const = !strcmp(params[pos], "const ", false, 6);
+		for(; params[pos] && (params[pos] != ',' || depth); ++pos)
+		{
+			switch(params[pos])
+			{
+				case '{': depth++;
+				case '}': depth--;
+				case '[':
+				{
+					is_array = true;
+					is_cell = params[pos + 1] == '1' && params[pos + 2] == ']';
+				}
+				case '.': if(params[pos + 1] == '.') is_rest = true;
+			}
+		}
+		if(params[pos]) pos++;
+
+		if(!count && !is_ref) return false;
+		if(is_rest) break;
+		if(!is_ref && !is_array) return false;
+		if(count >= size) return false;
+		// `&result` isn't part of the format.
+		if(count) types[count - 1] = is_cell ? '*' : is_array ? (is_const ? 's' : 'S') : 'i';
+		count++;
+	}
+	if(!count) return false;
+	types[count - 1] = EOS;
+	// An empty format makes PawnPlus read out of bounds.
+	if(count == 1) strcat(types, "-", size);
+	return true;
+}
+
+// Older PawnPlus versions ignore the late flags, and run the handler before the callback.
 static PPHooks_ProbeTrail;
 
 forward PPHooks_Probe();

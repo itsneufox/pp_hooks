@@ -63,8 +63,7 @@ hook ret NamedRet(&ret, value) { Mark("a"); ret = 0; return value ? HOOK_STOP : 
 forward NamedRet(value);
 public NamedRet(value) { Mark("!"); return 5; }
 
-// Levels: early hooks first, then plain hooks, the callback and late hooks. Each level
-// keeps the include order. Included out of order here on purpose.
+// Early, plain and late hooks, included out of order on purpose.
 #include <pp_hooks>
 hook late Levels(value) { return Mark("l"); }
 #include <pp_hooks>
@@ -168,8 +167,7 @@ native DoesNotExist(value);
 #include <pp_hooks>
 hook native DoesNotExist(value) { return 1; }
 
-// Native hooks call the next hook, and finally the native. Early ones are called first,
-// late ones last, whatever the include order.
+// Native hooks call the next hook, and finally the native.
 #include <pp_hooks>
 hook late native SetGravity(Float:gravity) { Mark("L"); return SetGravity(gravity); }
 #include <pp_hooks>
@@ -178,6 +176,33 @@ hook early native SetGravity(Float:gravity) { Mark("E"); return SetGravity(gravi
 hook native SetGravity(Float:gravity) { Mark("1"); return SetGravity(gravity * 2.0); }
 #include <pp_hooks>
 hook native SetGravity(Float:gravity) { Mark("2"); return SetGravity(gravity + 1.0); }
+
+// Filters on the way in, and `out` filters on the way back.
+#include <pp_hooks>
+hook late filter out SetWorldTime(&result, &hour) { return Mark("L"); }
+#include <pp_hooks>
+hook filter out SetWorldTime(&result, &hour) { Mark("o"); result = 100 + hour; return 0; }
+#include <pp_hooks>
+hook filter SetWorldTime(&result, &hour) { Mark("f"); hour *= 2; return 0; }
+#include <pp_hooks>
+hook early filter SetWorldTime(&result, &hour) { Mark("e"); hour++; return 0; }
+
+// Stopping skips what is further inside, but not the `out` filters around it.
+#include <pp_hooks>
+hook filter out SetWeather(&result, &weather) { return Mark("i"); }
+#include <pp_hooks>
+hook filter SetWeather(&result, &weather) { Mark("s"); result = 42; return HOOK_STOP; }
+#include <pp_hooks>
+hook filter out SetWeather(&result, &weather) { return Mark("o"); }
+#include <pp_hooks>
+hook filter SetGameModeText(&result, const text[]) { return Mark(text); }
+#include <pp_hooks>
+hook filter out gettime(&result, hour[1], minute[1], second[1]) { hour[0] = 77; return 0; }
+#include <pp_hooks>
+hook filter out GetServerTickRate(&result) { result = 1234; return 0; }
+// Ignored: the argument has no &.
+#include <pp_hooks>
+hook filter SetNameTagDrawDistance(&result, distance) { return Mark("x"); }
 
 public OnGameModeInit()
 {
@@ -264,6 +289,20 @@ public OnGameModeInit()
     CheckTrail("E21L", "native hooks run once: early, then the last one included first, then late");
     Check(gravity == 3.0, "native hooks change the arguments");
     SetGravity(before);
+    trail[0] = EOS;
+
+    Check(_:SetWorldTime(3) == 108, "filter out changes the result");
+    CheckTrail("efLo", "order of the filters");
+    Check(_:SetWeather(3) == 42, "a filter can skip the native");
+    CheckTrail("so", "out filters around a stopping filter still run");
+    SetGameModeText("hello");
+    CheckTrail("hello", "string argument in a filter");
+    new hour, minute, second;
+    gettime(hour, minute, second);
+    Check(hour == 77 && 0 <= minute < 60, "reference arguments in a filter");
+    Check(GetServerTickRate() == 1234, "filter without other parameters");
+    SetNameTagDrawDistance(50.0);
+    CheckTrail("", "filter with a wrong parameter is ignored");
 
     printf("PP_HOOKS_TEST_RESULT failures=%d", failures);
     SetTimer("Finish", 1, false);
