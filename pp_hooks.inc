@@ -105,6 +105,10 @@ DEFINE_HOOK_RETURN(OnVehicleDamageStatusUpdate, 0)
 #define PPHOOKS_NATIVE (16)
 #define PPHOOKS_RET (32)
 
+// handler_after_base | handler_base_unhandled: runs after the callback, whatever it returned.
+// Older PawnPlus includes don't have these names.
+#define PPHOOKS_LATE_FLAGS (handler_flags:48)
+
 static List:ReplacementList;
 
 forward bool:PPHooks_LateSupported();
@@ -186,7 +190,7 @@ public _pp@on_init@PPHooks()
 			late_supported = PPHooks_LateSupported();
 			if(!late_supported)
 			{
-				print("[PPHooks] `hook late` needs a PawnPlus version with handler_after: late hooks are ignored");
+				print("[PPHooks] `hook late` needs a PawnPlus version with handler_after_base: late hooks are ignored");
 			}
 			break;
 		}
@@ -277,7 +281,7 @@ PPHooks_Register(index, kind, bool:late_supported)
 
 		new handler_flags:flags = (type & PPHOOKS_RET) ? handler_return : PP_DEFAULT_PUBLIC_HOOK_METHOD;
 		if(type & PPHOOKS_EARLY) flags |= handler_add_first;
-		if(type & PPHOOKS_LATE) flags |= handler_flags:16; // handler_after
+		if(type & PPHOOKS_LATE) flags |= PPHOOKS_LATE_FLAGS;
 		pawn_register_callback_s(callback, public_name, flags);
 	}
 
@@ -285,7 +289,7 @@ PPHooks_Register(index, kind, bool:late_supported)
 	str_delete(public_name);
 }
 
-// Older PawnPlus versions register handler_after as a handler that runs before the callback.
+// Older PawnPlus versions ignore the late flags and run the handler before the callback.
 static PPHooks_ProbeTrail;
 
 forward PPHooks_Probe();
@@ -304,7 +308,7 @@ public PPHooks_ProbeAfter()
 
 bool:PPHooks_LateSupported()
 {
-	new CallbackHandler:handler = pawn_register_callback("PPHooks_Probe", "PPHooks_ProbeAfter", handler_flags:16);
+	new CallbackHandler:handler = pawn_register_callback("PPHooks_Probe", "PPHooks_ProbeAfter", PPHOOKS_LATE_FLAGS);
 	PPHooks_ProbeTrail = 0;
 	CallLocalFunction("PPHooks_Probe", "");
 	pawn_unregister_callback(handler);

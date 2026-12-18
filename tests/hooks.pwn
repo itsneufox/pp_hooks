@@ -72,7 +72,9 @@ hook Levels(value) { return Mark("p"); }
 #include <pp_hooks>
 hook early Levels(value) { return Mark("e"); }
 #include <pp_hooks>
-hook late ret Levels(&ret, value) { Mark("L"); ret++; return 0; }
+hook late ret Levels(&ret, value) { Mark("L"); ret++; return HOOK_STOP; }
+#include <pp_hooks>
+hook late Levels(value) { return Mark("x"); }
 #include <pp_hooks>
 hook ret Levels(&ret, value) { return Mark("P"); }
 #include <pp_hooks>
@@ -87,6 +89,14 @@ hook early StopEarly(value) { Mark("e"); return value; }
 hook late StopEarly(value) { return Mark("l"); }
 forward StopEarly(value);
 public StopEarly(value) { Mark("!"); return 5; }
+
+// A late hook can stop the later ones, and its return becomes the result.
+#include <pp_hooks>
+hook late StopLate(value) { Mark("a"); return value; }
+#include <pp_hooks>
+hook late ret StopLate(&ret, value) { Mark("b"); ret = 99; return HOOK_CONTINUE; }
+forward StopLate(value);
+public StopLate(value) { Mark("!"); return 5; }
 
 // A late hook on a callback that only exists as hooks.
 #include <pp_hooks>
@@ -193,6 +203,10 @@ public OnGameModeInit()
     {
         Check(pawn_call_public("Levels", "i", 0) == 6, "late ret hook changes the result");
         CheckTrail("eEpP!lL", "levels run in order, each in include order");
+        Check(pawn_call_public("StopLate", "i", 7) == 7, "result of a stopping late hook");
+        CheckTrail("!a", "a late hook stops the later ones");
+        Check(pawn_call_public("StopLate", "i", 0) == 5, "HOOK_CONTINUE in a late ret hook keeps the result");
+        CheckTrail("!ab", "late hooks continue on 0");
         Check(pawn_call_public("StopEarly", "i", 7) == 7, "result of a stopping early hook");
         CheckTrail("e", "late hooks don't run after a stop");
         Check(pawn_call_public("StopEarly", "i", 0) == 5, "late hook keeps the result");
@@ -202,7 +216,7 @@ public OnGameModeInit()
     }
     else
     {
-        print("PawnPlus has no handler_after: checking that late hooks are ignored");
+        print("PawnPlus has no handler_after_base: checking that late hooks are ignored");
         Check(pawn_call_public("Levels", "i", 0) == 5, "result without late hooks");
         CheckTrail("eEpP!", "late hooks are ignored");
     }

@@ -72,9 +72,11 @@ hook late OnPlayerConnect(playerid)
 ```
 
 * Hooks of the same level still run in include order
-* What a late hook returns is ignored. With `hook late ret`, `ret` holds the result of the callback, and changing it changes the result
+* They run whatever the callback returned
+* Return values work like in other hooks: 0 continues, and anything else stops the remaining late hooks and becomes the result
+* With `hook late ret`, `ret` holds the result of the callback. Change it and return `HOOK_STOP` to change the result
 * Late hooks don't run when a hook stopped the callback
-* `hook late` needs a PawnPlus version with `handler_after`. On older versions late hooks are ignored, with a message in the log
+* `hook late` needs a PawnPlus version with `handler_after_base`. On older versions late hooks are ignored, with a message in the log
 
 `ret` works with both: `hook early ret` and `hook late ret`.
 
