@@ -57,6 +57,27 @@ hook ret OnPlayerUpdate(&ret, playerid)
 }
 ```
 
+### Early and late hooks
+
+`hook early` runs before every other hook, and `hook late` runs after the callback, including any ALS hooks inside it:
+
+```pawn
+#include <pp_hooks>
+hook late OnPlayerConnect(playerid)
+{
+    // runs after nex-ac and other includes that hook OnPlayerConnect themselves
+    TogglePlayerSpectating(playerid, true);
+    return 0;
+}
+```
+
+* Hooks of the same level still run in include order
+* What a late hook returns is ignored. With `hook late ret`, `ret` holds the result of the callback, and changing it changes the result
+* Late hooks don't run when a hook stopped the callback
+* `hook late` needs a PawnPlus version with `handler_after`. On older versions late hooks are ignored, with a message in the log
+
+`ret` works with both: `hook early ret` and `hook late ret`.
+
 ### Callbacks that only exist as hooks
 
 If the script doesn't have the callback itself and no hook stops the chain, the result is 1.
@@ -85,6 +106,7 @@ hook native SetPlayerPos(playerid, Float:x, Float:y, Float:z)
 ```
 
 Native hooks run the other way around: the last one included is called first.
+`hook early native` is called before them, and `hook late native` after them, right before the native.
 They apply to calls from every script on the server. Hooks on natives that don't exist are ignored, with a message in the log.
 
 ### Short names

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Features
+    * `hook early` and `hook late`, with `ret` variants. Late hooks run after the callback and its ALS hooks, and need a PawnPlus version with `handler_after`
+    * `hook early native` and `hook late native`
+
 * Misc
     * Add the MIT license
 

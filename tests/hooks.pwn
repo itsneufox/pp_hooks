@@ -63,6 +63,35 @@ hook ret NamedRet(&ret, value) { Mark("a"); ret = 0; return value ? HOOK_STOP : 
 forward NamedRet(value);
 public NamedRet(value) { Mark("!"); return 5; }
 
+// Levels: early hooks first, then plain hooks, the callback and late hooks. Each level
+// keeps the include order. Included out of order here on purpose.
+#include <pp_hooks>
+hook late Levels(value) { return Mark("l"); }
+#include <pp_hooks>
+hook Levels(value) { return Mark("p"); }
+#include <pp_hooks>
+hook early Levels(value) { return Mark("e"); }
+#include <pp_hooks>
+hook late ret Levels(&ret, value) { Mark("L"); ret++; return 0; }
+#include <pp_hooks>
+hook ret Levels(&ret, value) { return Mark("P"); }
+#include <pp_hooks>
+hook early ret Levels(&ret, value) { return Mark("E"); }
+forward Levels(value);
+public Levels(value) { Mark("!"); return 5; }
+
+// Late hooks don't run when an earlier hook stopped the callback.
+#include <pp_hooks>
+hook early StopEarly(value) { Mark("e"); return value; }
+#include <pp_hooks>
+hook late StopEarly(value) { return Mark("l"); }
+forward StopEarly(value);
+public StopEarly(value) { Mark("!"); return 5; }
+
+// A late hook on a callback that only exists as hooks.
+#include <pp_hooks>
+hook late OnlyLate(value) { return Mark("l"); }
+
 // Callbacks that only exist as hooks.
 #include <pp_hooks>
 hook OnPlayerText(playerid, text[]) { return Mark("t"); }
@@ -129,7 +158,12 @@ native DoesNotExist(value);
 #include <pp_hooks>
 hook native DoesNotExist(value) { return 1; }
 
-// Native hooks call the next hook, and finally the native.
+// Native hooks call the next hook, and finally the native. Early ones are called first,
+// late ones last, whatever the include order.
+#include <pp_hooks>
+hook late native SetGravity(Float:gravity) { Mark("L"); return SetGravity(gravity); }
+#include <pp_hooks>
+hook early native SetGravity(Float:gravity) { Mark("E"); return SetGravity(gravity); }
 #include <pp_hooks>
 hook native SetGravity(Float:gravity) { Mark("1"); return SetGravity(gravity * 2.0); }
 #include <pp_hooks>
@@ -154,6 +188,24 @@ public OnGameModeInit()
     CheckTrail("a!", "HOOK_CONTINUE continues in a ret hook");
     Check(pawn_call_public("NamedRet", "i", 1) == 0, "HOOK_STOP uses ret");
     CheckTrail("a", "HOOK_STOP stops in a ret hook");
+
+    if (PPHooks_LateSupported())
+    {
+        Check(pawn_call_public("Levels", "i", 0) == 6, "late ret hook changes the result");
+        CheckTrail("eEpP!lL", "levels run in order, each in include order");
+        Check(pawn_call_public("StopEarly", "i", 7) == 7, "result of a stopping early hook");
+        CheckTrail("e", "late hooks don't run after a stop");
+        Check(pawn_call_public("StopEarly", "i", 0) == 5, "late hook keeps the result");
+        CheckTrail("e!l", "late hooks run after the callback");
+        Check(pawn_call_public("OnlyLate", "i", 0) == 1, "late hook without a callback");
+        CheckTrail("l", "late hook without a callback runs once");
+    }
+    else
+    {
+        print("PawnPlus has no handler_after: checking that late hooks are ignored");
+        Check(pawn_call_public("Levels", "i", 0) == 5, "result without late hooks");
+        CheckTrail("eEpP!", "late hooks are ignored");
+    }
 
     Check(pawn_call_public("OnPlayerText", "is", 0, "hi") == 1, "OnPlayerText allows the message by default");
     CheckTrail("t", "hook without a callback is called once");
@@ -195,7 +247,7 @@ public OnGameModeInit()
     new Float:before = GetGravity();
     SetGravity(0.5);
     new Float:gravity = GetGravity();
-    CheckTrail("21", "native hooks run once, the last one included first");
+    CheckTrail("E21L", "native hooks run once: early, then the last one included first, then late");
     Check(gravity == 3.0, "native hooks change the arguments");
     SetGravity(before);
 

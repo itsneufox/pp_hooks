@@ -29,6 +29,12 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @pH_public%0\32;%1(%2);%3(%4) @pH_%0%1(%2);@pH_%0%1(%2)
 #define @pH_native%0\32;%1(%2);%3(%4) @Hp_%0%1(%2);@Hp_%0%1(%2)
 #define @pH_ret%0\32;%1(%2);%3(%4) @p_H%0%1(%2);@p_H%0%1(%2)
+#define @pH_early%0\32;%1(%2);%3(%4) @eH_%0%1(%2);@eH_%0%1(%2)
+#define @eH_native%0\32;%1(%2);%3(%4) @He_%0%1(%2);@He_%0%1(%2)
+#define @eH_ret%0\32;%1(%2);%3(%4) @e_H%0%1(%2);@e_H%0%1(%2)
+#define @pH_late%0\32;%1(%2);%3(%4) @lH_%0%1(%2);@lH_%0%1(%2)
+#define @lH_native%0\32;%1(%2);%3(%4) @Hl_%0%1(%2);@Hl_%0%1(%2)
+#define @lH_ret%0\32;%1(%2);%3(%4) @l_H%0%1(%2);@l_H%0%1(%2)
 
 #define hook%1(%2) forward PP_UNIQUE_NAME<@pH_%1@...>(%2);PP_UNIQUE_NAME<@pH_%1@...>(%2)
 
@@ -46,6 +52,12 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @_pH%0\32; @_pH
 #define @Hp_%0\32; @Hp_
 #define @p_H%0\32; @p_H
+#define @eH_%0\32; @eH_
+#define @e_H%0\32; @e_H
+#define @He_%0\32; @He_
+#define @lH_%0\32; @lH_
+#define @l_H%0\32; @l_H
+#define @Hl_%0\32; @Hl_
 
 // Let hooks use a short name: DEFINE_HOOK_REPLACEMENT(Checkpoint, CP)
 #define DEFINE_HOOK_REPLACEMENT(%0,%1) DEFINE_HOOK_REPLACEMENT__(%0,%1)
@@ -86,7 +98,16 @@ DEFINE_HOOK_RETURN(OnPlayerSelectObject, 0)
 DEFINE_HOOK_RETURN(OnPlayerTakeDamage, 0)
 DEFINE_HOOK_RETURN(OnVehicleDamageStatusUpdate, 0)
 
+#define PPHOOKS_EARLY (1)
+#define PPHOOKS_NORMAL (2)
+#define PPHOOKS_LATE (4)
+#define PPHOOKS_CALLBACK (8)
+#define PPHOOKS_NATIVE (16)
+#define PPHOOKS_RET (32)
+
 static List:ReplacementList;
+
+forward bool:PPHooks_LateSupported();
 
 forward _pp@on_init@PPHooks();
 public _pp@on_init@PPHooks()
@@ -133,111 +154,161 @@ public _pp@on_init@PPHooks()
 	// Sort replacements list
 	list_sort_expr(ReplacementList, expr_parse("str_len($arg0[1]) > str_len($arg1[1])"));
 
-	// Check existence and call replacements
+	// Every hook, ordered by the number that pp_unique gave it: the order they were included in.
+	// The publics themselves are sorted by name.
+	new List:hooks = list_new();
 	for(new i; i < public_count; ++i)
 	{
 		new String:public_name = amx_public_name_s(i);
 
-		// Public hook
-		new List:regex_results = str_extract(public_name, "^@pH_(.*?)@.*$");
-		if(regex_results)
-		{
-			new String:callback = list_get_str_s(regex_results, 1);
-			PPHooks_DoReplacement(callback);
-
-			if(!pawn_public_exists_s(callback))
-			{
-				pawn_create_callback_s(callback, expr_const(PPHooks_GetDefaultReturn(callback)));
-			}
-
-			list_delete_deep(regex_results);
-		}
-		else if((regex_results = str_extract(public_name, "^@p_H(.*?)@.*$"))) // Ret hook
-		{
-			new String:callback = list_get_str_s(regex_results, 1);
-			PPHooks_DoReplacement(callback);
-
-			if(!pawn_public_exists_s(callback))
-			{
-				pawn_create_callback_s(callback, expr_const(PPHooks_GetDefaultReturn(callback)));
-			}
-
-			list_delete_deep(regex_results);
-		}
-
-		str_delete(public_name);
-	}
-
-	// The publics are sorted by name, which puts plain hooks before ret hooks. Order
-	// them by the number that pp_unique gave them instead: the order they were included in.
-	new List:ordered = list_new();
-	for(new i; i < public_count; ++i)
-	{
-		new String:public_name = amx_public_name_s(i);
-
-		if(str_match(public_name, "^@(pH_|p_H|Hp_)"))
+		if(PPHooks_GetType(public_name) != -1)
 		{
 			new entry[2];
 			entry[0] = PPHooks_GetOrder(public_name);
 			entry[1] = i;
-			list_add_arr(ordered, entry);
+			list_add_arr(hooks, entry);
 		}
 
 		str_delete(public_name);
 	}
-	list_sort(ordered, 0, 1);
+	list_sort(hooks, 0, 1);
 
-	// Register everything
-	for(new i, count = list_size(ordered); i < count; ++i)
+	new const count = list_size(hooks);
+	new bool:late_supported = true;
+	for(new i; i < count; ++i)
 	{
-		new String:public_name = amx_public_name_s(list_get(ordered, i, 1));
-
-		// Public hook
-		new List:regex_results = str_extract(public_name, "^@pH_(.*?)@.*$");
-		if(regex_results)
-		{
-			new String:callback = list_get_str_s(regex_results, 1);
-			PPHooks_DoReplacement(callback);
-
-			pawn_register_callback_s(callback, public_name, PP_DEFAULT_PUBLIC_HOOK_METHOD);
-
-			list_delete(regex_results);
-		}
-		else if((regex_results = str_extract(public_name, "^@p_H(.*?)@.*$"))) // Ret hook
-		{
-			new String:callback = list_get_str_s(regex_results, 1);
-			PPHooks_DoReplacement(callback);
-
-			pawn_register_callback_s(callback, public_name, handler_return);
-
-			list_delete(regex_results);
-		}
-		else if((regex_results = str_extract(public_name, "^@Hp_(.*?)@.*$"))) // Native hook
-		{
-			new String:callback = list_get_str_s(regex_results, 1);
-			PPHooks_DoReplacement(callback);
-
-			// Hooking a missing native is a run time error, which would skip the remaining hooks.
-			if(pawn_native_exists_s(callback))
-			{
-				pawn_add_hook_s(callback, "-", public_name);
-			}
-			else
-			{
-				new name[64];
-				str_get(callback, name);
-				printf("[PPHooks] Native `%s` does not exist: its hook is ignored", name);
-			}
-
-			list_delete(regex_results);
-		}
-
+		new String:public_name = amx_public_name_s(list_get(hooks, i, 1));
+		new type = PPHooks_GetType(public_name);
 		str_delete(public_name);
+
+		if(type & PPHOOKS_LATE && !(type & PPHOOKS_NATIVE))
+		{
+			late_supported = PPHooks_LateSupported();
+			if(!late_supported)
+			{
+				print("[PPHooks] `hook late` needs a PawnPlus version with handler_after: late hooks are ignored");
+			}
+			break;
+		}
 	}
 
-	list_delete(ordered);
+	// Callbacks run their handlers in the order they were registered. Early hooks are put in
+	// front of every other handler, so they are added from last to first.
+	for(new i = count - 1; i >= 0; --i)
+	{
+		PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_CALLBACK | PPHOOKS_EARLY, late_supported);
+	}
+	for(new i; i < count; ++i)
+	{
+		PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_CALLBACK | PPHOOKS_NORMAL, late_supported);
+		PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_CALLBACK | PPHOOKS_LATE, late_supported);
+	}
+
+	// Native hooks run the other way around: the last one added is called first.
+	for(new level = PPHOOKS_LATE; level >= PPHOOKS_EARLY; level >>= 1)
+	{
+		for(new i; i < count; ++i)
+		{
+			PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_NATIVE | level, late_supported);
+		}
+	}
+
+	list_delete(hooks);
 	list_delete_deep(ReplacementList);
 	return 1;
+}
+
+// The kind of hook a public is, from the first characters of its name, or -1.
+PPHooks_GetType(String:public_name)
+{
+	if(str_len(public_name) < 5 || str_getc(public_name, 0) != '@') return -1;
+
+	new name[5];
+	str_get(public_name, name, sizeof name, 0, 4);
+	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_"};
+	static const types[] = {
+		PPHOOKS_CALLBACK | PPHOOKS_NORMAL, PPHOOKS_CALLBACK | PPHOOKS_NORMAL | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_NORMAL,
+		PPHOOKS_CALLBACK | PPHOOKS_EARLY, PPHOOKS_CALLBACK | PPHOOKS_EARLY | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_EARLY,
+		PPHOOKS_CALLBACK | PPHOOKS_LATE, PPHOOKS_CALLBACK | PPHOOKS_LATE | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_LATE
+	};
+	for(new i; i < sizeof prefixes; ++i)
+	{
+		if(!strcmp(name, prefixes[i])) return types[i];
+	}
+	return -1;
+}
+
+// Registers the hook if it is of the given kind and level.
+PPHooks_Register(index, kind, bool:late_supported)
+{
+	new String:public_name = amx_public_name_s(index);
+	new type = PPHooks_GetType(public_name);
+
+	if((type & kind) != kind)
+	{
+		str_delete(public_name);
+		return;
+	}
+
+	// `@pH_OnPlayerConnect@012` -> OnPlayerConnect
+	new String:callback = str_sub(public_name, 4, str_findc(public_name, '@', 4));
+	PPHooks_DoReplacement(callback);
+
+	if(type & PPHOOKS_NATIVE)
+	{
+		// Hooking a missing native is a run time error, which would skip the remaining hooks.
+		if(pawn_native_exists_s(callback))
+		{
+			pawn_add_hook_s(callback, "-", public_name);
+		}
+		else
+		{
+			new name[64];
+			str_get(callback, name);
+			printf("[PPHooks] Native `%s` does not exist: its hook is ignored", name);
+		}
+	}
+	else if(!(type & PPHOOKS_LATE) || late_supported)
+	{
+		if(!pawn_public_exists_s(callback))
+		{
+			pawn_create_callback_s(callback, expr_const(PPHooks_GetDefaultReturn(callback)));
+		}
+
+		new handler_flags:flags = (type & PPHOOKS_RET) ? handler_return : PP_DEFAULT_PUBLIC_HOOK_METHOD;
+		if(type & PPHOOKS_EARLY) flags |= handler_add_first;
+		if(type & PPHOOKS_LATE) flags |= handler_flags:16; // handler_after
+		pawn_register_callback_s(callback, public_name, flags);
+	}
+
+	str_delete(callback);
+	str_delete(public_name);
+}
+
+// Older PawnPlus versions register handler_after as a handler that runs before the callback.
+static PPHooks_ProbeTrail;
+
+forward PPHooks_Probe();
+public PPHooks_Probe()
+{
+	PPHooks_ProbeTrail = PPHooks_ProbeTrail * 10 + 1;
+	return 1;
+}
+
+forward PPHooks_ProbeAfter();
+public PPHooks_ProbeAfter()
+{
+	PPHooks_ProbeTrail = PPHooks_ProbeTrail * 10 + 2;
+	return 0;
+}
+
+bool:PPHooks_LateSupported()
+{
+	new CallbackHandler:handler = pawn_register_callback("PPHooks_Probe", "PPHooks_ProbeAfter", handler_flags:16);
+	PPHooks_ProbeTrail = 0;
+	CallLocalFunction("PPHooks_Probe", "");
+	pawn_unregister_callback(handler);
+	return PPHooks_ProbeTrail == 12;
 }
 
 PPHooks_GetOrder(String:public_name)
