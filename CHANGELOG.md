@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## v2.2.0 - 2026/12/19
 
 * Features
-    * `hook early` and `hook late`, with `ret` variants. Late hooks run after the callback and its ALS hooks, and need a PawnPlus version newer than v1.5.3
+    * `hook early` and `hook late`, with `ret` variants. Late hooks run after the callback and its ALS hooks, and need PawnPlus v1.6 or newer
     * `hook early native` and `hook late native`
     * `hook filter` and `hook filter out`: change the arguments or the result of a native without calling it
 

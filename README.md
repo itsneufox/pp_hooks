@@ -42,7 +42,7 @@ This is different from y_hooks, where `return 1` continues.
 | [`hook filter out`](https://github.com/itsneufox/pp_hooks/wiki/Filters#after-the-native) | Runs after a native, and can change its result |
 
 > [!IMPORTANT]
-> `hook late` on callbacks needs a PawnPlus version newer than v1.5.3. On v1.5.3 and older, late hooks on callbacks are ignored, with a message in the log. Everything else works.
+> `hook late` on callbacks needs [PawnPlus v1.6](https://github.com/IS4Code/PawnPlus/releases/tag/v1.6) or newer. On older versions, late hooks on callbacks are ignored, with a message in the log. Everything else works.
 
 ## Documentation
 

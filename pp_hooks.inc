@@ -210,7 +210,7 @@ public _pp@on_init@PPHooks()
 			late_supported = PPHooks_LateSupported();
 			if(!late_supported)
 			{
-				print("[PPHooks] `hook late` needs a PawnPlus version with handler_after_base: late hooks are ignored");
+				print("[PPHooks] `hook late` needs PawnPlus v1.6 or newer: late hooks are ignored");
 			}
 			break;
 		}
