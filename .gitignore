@@ -50,5 +50,4 @@ samp.ban
 *.sublime-workspace
 
 # Tests
-test-server/
 __pycache__/

@@ -1,4 +1,4 @@
-// Run by run.py. Tests pp_hooks with several hooks per callback.
+// Tests pp_hooks with several hooks per callback.
 #include <open.mp>
 #include <pp_hooks>
 
