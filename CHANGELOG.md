@@ -4,6 +4,7 @@
 
 * Features
     * `hook function` and `hook function ret`: hook the calls that a script makes to its own functions, such as `OnPlayerDamage` in weapon-config. Needs version 3.10.10 or newer of the compiler
+    * `hook early function` and `hook late function`, also with `ret`
 
 ## v2.2.0 - 2026/12/19
 

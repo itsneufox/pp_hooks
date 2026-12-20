@@ -76,6 +76,31 @@ stock Sum(...) { new sum; for (new i = 0; i < numargs(); i++) sum += getarg(i); 
 #include <pp_hooks>
 hook function Sum(...) { Mark(numargs() == 3 ? "3" : "?"); return HOOK_CONTINUE; }
 
+// included out of order on purpose
+stock Levels(value, &out) { Mark("!"); out = 1; return value >= 0 ? 5 : 0; }
+#include <pp_hooks>
+hook late function Levels(value, &out) { Mark("l"); Check(out == 1, "late runs after the function"); return HOOK_CONTINUE; }
+#include <pp_hooks>
+hook function Levels(value, &out) { Mark("p"); return value == 1 ? 11 : HOOK_CONTINUE; }
+#include <pp_hooks>
+hook early function Levels(value, &out) { return Mark("e"); }
+#include <pp_hooks>
+hook late function ret Levels(&ret, value, &out)
+{
+    Mark("L");
+    Check(ret == 5, "ret of a late hook starts as the result of the function");
+    ret = value == 2 ? 0 : 99;
+    return value ? HOOK_STOP : HOOK_CONTINUE;
+}
+#include <pp_hooks>
+hook late function Levels(value, &out) { return Mark("x"); }
+#include <pp_hooks>
+hook early function ret Levels(&ret, value, &out) { Mark("E"); ret = 0; return value == 3 ? HOOK_STOP : HOOK_CONTINUE; }
+
+stock Title(id) { new name[16]; format(name, sizeof name, "title %d", id); return name; }
+#include <pp_hooks>
+hook late function Title(id) { return Mark("T"); }
+
 #if defined WITH_PP_VA
 stock Spread(...) return Sum(___(0));
 #endif
@@ -113,6 +138,18 @@ main()
     CheckTrail("N", "hook on a function that returns an array");
     Check(Sum(1, 2, 3) == 6, "variable arguments");
     CheckTrail("3", "variable arguments in a hook");
+    new out;
+    Check(Levels(0, out) == 5, "late hooks that continue keep the result");
+    CheckTrail("eEp!lLx", "order of early, plain and late");
+    Check(Levels(1, out) == 11, "a plain hook stops");
+    CheckTrail("eEp", "late hooks don't run after a stop");
+    Check(Levels(2, out) == 0, "a late ret hook changes the result to 0");
+    CheckTrail("eEp!lL", "a late hook stops the next ones");
+    Check(Levels(3, out) == 0, "an early ret hook stops with 0");
+    CheckTrail("eE", "nothing runs after an early stop");
+    Check(!strcmp(Title(7), "title 7"), "late hook on a function that returns an array");
+    CheckTrail("T", "late hook ran once");
+
 #if defined WITH_PP_VA
     Check(Spread(4, 5, 6) == 15, "pp_va spread into a hooked function");
     CheckTrail("3", "pp_va spread in a hook");
@@ -123,7 +160,7 @@ main()
     #emit stor.s.pri stack
     #emit lctrl 2
     #emit stor.s.pri heap
-    for (new i = 0; i < 20000; i++) { Plain(i); Number(); trail[0] = EOS; }
+    for (new i = 0; i < 20000; i++) { Plain(i); Number(); Levels(i & 3, out); trail[0] = EOS; }
     #emit lctrl 4
     #emit stor.s.pri stack_after
     #emit lctrl 2

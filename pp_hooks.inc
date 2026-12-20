@@ -49,6 +49,10 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 // __emit needs compiler 3.10.10 or newer
 #define @pH_function%0\32;%1@%5(%2);%3(%4) @Fd_%1@%5();@Fd_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Fn_%1@%5),__emit(const.pri @Fd_%1@%5));}forward @Fn_%1@%5(%2);@Fn_%1@%5(%2)
 #define @Fd_ret%0\32;%1@%5();%9{%6}forward%7@%8(%2);%3(%4) @Fd_%1@%5();@Fd_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Fr_%1@%5),__emit(const.pri @Fd_%1@%5));}forward @Fr_%1@%5(%2);@Fr_%1@%5(%2)
+#define @eH_function%0\32;%1@%5(%2);%3(%4) @Fe_%1@%5();@Fe_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @En_%1@%5),__emit(const.pri @Fe_%1@%5));}forward @En_%1@%5(%2);@En_%1@%5(%2)
+#define @Fe_ret%0\32;%1@%5();%9{%6}forward%7@%8(%2);%3(%4) @Fe_%1@%5();@Fe_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Er_%1@%5),__emit(const.pri @Fe_%1@%5));}forward @Er_%1@%5(%2);@Er_%1@%5(%2)
+#define @lH_function%0\32;%1@%5(%2);%3(%4) @Fl_%1@%5();@Fl_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Ln_%1@%5),__emit(const.pri @Fl_%1@%5));}forward @Ln_%1@%5(%2);@Ln_%1@%5(%2)
+#define @Fl_ret%0\32;%1@%5();%9{%6}forward%7@%8(%2);%3(%4) @Fl_%1@%5();@Fl_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Lr_%1@%5),__emit(const.pri @Fl_%1@%5));}forward @Lr_%1@%5(%2);@Lr_%1@%5(%2)
 
 #define hook%1(%2) forward PP_UNIQUE_NAME<@pH_%1@...>(%2);PP_UNIQUE_NAME<@pH_%1@...>(%2)
 
@@ -134,7 +138,7 @@ DEFINE_HOOK_RETURN(OnVehicleDamageStatusUpdate, 0)
 static List:ReplacementList;
 static PPHooks_Params[512];
 
-// function address -> list of {hook address, is ret hook}
+// function address -> list of {hook address, PPHOOKS_ flags}
 static Map:PPHooks_Functions;
 static bool:PPHooks_ReadStub;
 static PPHooks_Stub[3];
@@ -212,7 +216,7 @@ public _pp@on_init@PPHooks()
 		new type = PPHooks_GetType(public_name);
 		str_delete(public_name);
 
-		if(type & PPHOOKS_LATE && !(type & PPHOOKS_NATIVE))
+		if(type & PPHOOKS_LATE && type & PPHOOKS_CALLBACK)
 		{
 			late_supported = PPHooks_LateSupported();
 			if(!late_supported)
@@ -257,7 +261,7 @@ PPHooks_GetType(String:public_name)
 
 	new name[5];
 	str_get(public_name, name, sizeof name, 0, 4);
-	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_", "@Fi_", "@Fo_", "@Ei_", "@Eo_", "@Li_", "@Lo_", "@Fn_", "@Fr_"};
+	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_", "@Fi_", "@Fo_", "@Ei_", "@Eo_", "@Li_", "@Lo_", "@Fn_", "@Fr_", "@En_", "@Er_", "@Ln_", "@Lr_"};
 	static const types[] = {
 		PPHOOKS_CALLBACK | PPHOOKS_NORMAL, PPHOOKS_CALLBACK | PPHOOKS_NORMAL | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_NORMAL,
 		PPHOOKS_CALLBACK | PPHOOKS_EARLY, PPHOOKS_CALLBACK | PPHOOKS_EARLY | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_EARLY,
@@ -265,7 +269,9 @@ PPHooks_GetType(String:public_name)
 		PPHOOKS_NATIVE | PPHOOKS_NORMAL | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_NORMAL | PPHOOKS_FILTER | PPHOOKS_OUT,
 		PPHOOKS_NATIVE | PPHOOKS_EARLY | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_EARLY | PPHOOKS_FILTER | PPHOOKS_OUT,
 		PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER | PPHOOKS_OUT,
-		PPHOOKS_FUNCTION, PPHOOKS_FUNCTION | PPHOOKS_RET
+		PPHOOKS_FUNCTION | PPHOOKS_NORMAL, PPHOOKS_FUNCTION | PPHOOKS_NORMAL | PPHOOKS_RET,
+		PPHOOKS_FUNCTION | PPHOOKS_EARLY, PPHOOKS_FUNCTION | PPHOOKS_EARLY | PPHOOKS_RET,
+		PPHOOKS_FUNCTION | PPHOOKS_LATE, PPHOOKS_FUNCTION | PPHOOKS_LATE | PPHOOKS_RET
 	};
 	for(new i; i < sizeof prefixes; ++i)
 	{
@@ -512,50 +518,53 @@ static stock PPHooks_HookFunctions(List:hooks)
 	#emit stor.s.pri code
 
 	new const count = list_size(hooks);
-	for(new i; i < count; ++i)
+	for(new level = PPHOOKS_EARLY; level <= PPHOOKS_LATE; level <<= 1)
 	{
-		new String:public_name = amx_public_name_s(list_get(hooks, i, 1));
-		new type = PPHooks_GetType(public_name);
-
-		if(type & PPHOOKS_FUNCTION)
+		for(new i; i < count; ++i)
 		{
-			if(!stubs)
+			new String:public_name = amx_public_name_s(list_get(hooks, i, 1));
+			new type = PPHooks_GetType(public_name);
+
+			if(type & PPHOOKS_FUNCTION && type & level)
 			{
-				PPHooks_Functions = map_new();
-				stubs = map_new();
-				bodies = list_new();
-				call = PPHooks_ReadCall(code, relocation);
+				if(!stubs)
+				{
+					PPHooks_Functions = map_new();
+					stubs = map_new();
+					bodies = list_new();
+					call = PPHooks_ReadCall(code, relocation);
+				}
+
+				new String:stub_name = str_cat(str_new(level == PPHOOKS_EARLY ? "@Fe_" : level == PPHOOKS_LATE ? "@Fl_" : "@Fd_"), str_sub(public_name, 4));
+				PPHooks_ReadStub = true;
+				pawn_call_public_s(stub_name, "");
+				PPHooks_ReadStub = false;
+				str_delete(stub_name);
+
+				new entry[2];
+				entry[0] = PPHooks_Stub[1];
+				entry[1] = type;
+
+				new List:chain;
+				if(map_has_key(PPHooks_Functions, PPHooks_Stub[0]))
+				{
+					chain = List:map_get(PPHooks_Functions, PPHooks_Stub[0]);
+				}
+				else
+				{
+					chain = list_new();
+					map_add(PPHooks_Functions, PPHooks_Stub[0], _:chain);
+					map_add(stubs, PPHooks_Stub[0] + relocation, PPHooks_Stub[2] + relocation);
+				}
+				list_add_arr(chain, entry);
+
+				new body[2];
+				body[0] = PPHooks_Stub[1] + code;
+				body[1] = PPHooks_Stub[0] + relocation;
+				list_add_arr(bodies, body);
 			}
-
-			new String:stub_name = str_cat(str_new("@Fd_"), str_sub(public_name, 4));
-			PPHooks_ReadStub = true;
-			pawn_call_public_s(stub_name, "");
-			PPHooks_ReadStub = false;
-			str_delete(stub_name);
-
-			new entry[2];
-			entry[0] = PPHooks_Stub[1];
-			entry[1] = (type & PPHOOKS_RET) ? 1 : 0;
-
-			new List:chain;
-			if(map_has_key(PPHooks_Functions, PPHooks_Stub[0]))
-			{
-				chain = List:map_get(PPHooks_Functions, PPHooks_Stub[0]);
-			}
-			else
-			{
-				chain = list_new();
-				map_add(PPHooks_Functions, PPHooks_Stub[0], _:chain);
-				map_add(stubs, PPHooks_Stub[0] + relocation, PPHooks_Stub[2] + relocation);
-			}
-			list_add_arr(chain, entry);
-
-			new body[2];
-			body[0] = PPHooks_Stub[1] + code;
-			body[1] = PPHooks_Stub[0] + relocation;
-			list_add_arr(bodies, body);
+			str_delete(public_name);
 		}
-		str_delete(public_name);
 	}
 	if(!stubs) return;
 
@@ -596,7 +605,7 @@ stock PPHooks_FunctionStub(function, hook_address, stub)
 		return 0;
 	}
 
-	new arguments, ret, result;
+	new arguments, ret, result, value, bool:called;
 	#emit load.s.pri 0
 	#emit add.c 8
 	#emit stor.s.pri arguments
@@ -605,12 +614,18 @@ stock PPHooks_FunctionStub(function, hook_address, stub)
 	new const count = list_size(chain);
 	for(new i; i < count; ++i)
 	{
-		new bool:has_ret = !!list_get(chain, i, 1);
-		ret = 0;
-		result = PPHooks_CallFunction(list_get(chain, i, 0), arguments, has_ret, ret);
-		if(result) return has_ret ? ret : result;
+		new type = list_get(chain, i, 1);
+		if(type & PPHOOKS_LATE && !called)
+		{
+			result = PPHooks_CallFunction(function, arguments, false, ret);
+			called = true;
+		}
+
+		ret = result;
+		value = PPHooks_CallFunction(list_get(chain, i, 0), arguments, !!(type & PPHOOKS_RET), ret);
+		if(value) return (type & PPHOOKS_RET) ? ret : value;
 	}
-	return PPHooks_CallFunction(function, arguments, false, ret);
+	return called ? result : PPHooks_CallFunction(function, arguments, false, ret);
 }
 
 static stock PPHooks_CallFunction(address, arguments, bool:has_ret, &ret)
