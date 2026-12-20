@@ -1,8 +1,8 @@
-// pp_hooks - public and native function hooks using PawnPlus.
-// Based on pawn-plus-hooks by AGraber.
+// pp_hooks - public, native and function hooks using PawnPlus
+// based on pawn-plus-hooks by AGraber
 
-// The compiler only includes a file once when using -Z+. Including this file again
-// has to work, since that is what gives each hook its own name.
+// with -Z+ a file is only included once, but this one has to run every time
+// to give each hook its own name
 #if defined _inc_pp_hooks
 	#undef _inc_pp_hooks
 #endif
@@ -37,7 +37,7 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @lH_native%0\32;%1(%2);%3(%4) @Hl_%0%1(%2);@Hl_%0%1(%2)
 #define @lH_ret%0\32;%1(%2);%3(%4) @l_H%0%1(%2);@l_H%0%1(%2)
 
-// @fF_ stores the parameter list of a filter, which is where its argument types come from.
+// @fF_ stores the parameters of a filter, to get their types
 #define @pH_filter%0\32;%1(%2);%3(%4) @fF_%0%1();@fF_%0%1(){PPHooks_FilterParams(#(%2));}forward @Fi_%0%1(%2);@Fi_%0%1(%2)
 #define @eH_filter%0\32;%1(%2);%3(%4) @fF_%0%1();@fF_%0%1(){PPHooks_FilterParams(#(%2));}forward @Ei_%0%1(%2);@Ei_%0%1(%2)
 #define @lH_filter%0\32;%1(%2);%3(%4) @fF_%0%1();@fF_%0%1(){PPHooks_FilterParams(#(%2));}forward @Li_%0%1(%2);@Li_%0%1(%2)
@@ -46,10 +46,14 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @Ei_out%0\32;%1(%2);%3(%4) @Eo_%0%1(%2);@Eo_%0%1(%2)
 #define @Li_out%0\32;%1(%2);%3(%4) @Lo_%0%1(%2);@Lo_%0%1(%2)
 
+// __emit needs compiler 3.10.10 or newer
+#define @pH_function%0\32;%1@%5(%2);%3(%4) @Fd_%1@%5();@Fd_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Fn_%1@%5),__emit(const.pri @Fd_%1@%5));}forward @Fn_%1@%5(%2);@Fn_%1@%5(%2)
+#define @Fd_ret%0\32;%1@%5();%9{%6}forward%7@%8(%2);%3(%4) @Fd_%1@%5();@Fd_%1@%5(){return PPHooks_FunctionStub(__emit(const.pri %1),__emit(const.pri @Fr_%1@%5),__emit(const.pri @Fd_%1@%5));}forward @Fr_%1@%5(%2);@Fr_%1@%5(%2)
+
 #define hook%1(%2) forward PP_UNIQUE_NAME<@pH_%1@...>(%2);PP_UNIQUE_NAME<@pH_%1@...>(%2)
 
-// What a hook returns. In a plain hook, any other value than 0 also stops, and becomes the
-// result of the callback. In a ret hook, `ret` is the result.
+// plain hook: any value other than 0 stops and becomes the result
+// ret hook: `ret` is the result
 #define HOOK_CONTINUE (0)
 #define HOOK_STOP (1)
 
@@ -57,7 +61,7 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 	#define PP_DEFAULT_PUBLIC_HOOK_METHOD handler_default
 #endif
 
-// Strip spaces from the generated function names.
+// strip spaces from the generated names
 #define @pH_%0\32; @pH_
 #define @_pH%0\32; @_pH
 #define @Hp_%0\32; @Hp_
@@ -76,11 +80,10 @@ native pawn_create_callback_s(ConstAmxString:callback, Expression:action) = pawn
 #define @Li_%0\32; @Li_
 #define @Lo_%0\32; @Lo_
 
-// Let hooks use a short name: DEFINE_HOOK_REPLACEMENT(Checkpoint, CP)
+// short names for hooks: DEFINE_HOOK_REPLACEMENT(Checkpoint, CP)
 #define DEFINE_HOOK_REPLACEMENT(%0,%1) DEFINE_HOOK_REPLACEMENT__(%0,%1)
 #define DEFINE_HOOK_REPLACEMENT__(%0,%1) forward @_pH%0(); public @_pH%0() { _PP_HOOKS_Replacement(#%0, #%1); }
 
-// Create the default replacements.
 DEFINE_HOOK_REPLACEMENT__(Checkpoint, CP )
 DEFINE_HOOK_REPLACEMENT__(Container , Cnt)
 DEFINE_HOOK_REPLACEMENT__(Inventory , Inv)
@@ -89,16 +92,16 @@ DEFINE_HOOK_REPLACEMENT__(TextDraw  , TD )
 DEFINE_HOOK_REPLACEMENT__(Update    , Upd)
 DEFINE_HOOK_REPLACEMENT__(Object    , Obj)
 DEFINE_HOOK_REPLACEMENT__(Command   , Cmd)
-// The streamer plugin really uses CP in these names.
+// the streamer plugin really uses CP in these
 DEFINE_HOOK_REPLACEMENT__(DynamicCP , DynamicCP)
 DEFINE_HOOK_REPLACEMENT__(DynamicRaceCP, DynamicRaceCP)
 
-// What a callback returns if it only exists as hooks and none of them stopped the chain.
-// Anything not listed returns 1: DEFINE_HOOK_RETURN(OnSomething, 0)
+// result of a callback that only exists as hooks, when none of them stopped it
+// the default is 1: DEFINE_HOOK_RETURN(OnSomething, 0)
 #define DEFINE_HOOK_RETURN(%0,%1) forward @_pD%0(); public @_pD%0() { return %1; }
 
-// Returning 1 in these means that the script handled it: the server then
-// doesn't call them in the other scripts.
+// returning 1 in these means handled, and the server
+// doesn't call them in the other scripts
 DEFINE_HOOK_RETURN(OnPlayerCommandText, 0)
 DEFINE_HOOK_RETURN(OnDialogResponse, 0)
 DEFINE_HOOK_RETURN(OnRconCommand, 0)
@@ -123,12 +126,18 @@ DEFINE_HOOK_RETURN(OnVehicleDamageStatusUpdate, 0)
 #define PPHOOKS_RET (32)
 #define PPHOOKS_FILTER (64)
 #define PPHOOKS_OUT (128)
+#define PPHOOKS_FUNCTION (256)
 
-// handler_after_base | handler_base_unhandled, which older PawnPlus includes don't have.
+// handler_after_base | handler_base_unhandled, missing in older PawnPlus includes
 #define PPHOOKS_LATE_FLAGS (handler_flags:48)
 
 static List:ReplacementList;
 static PPHooks_Params[512];
+
+// function address -> list of {hook address, is ret hook}
+static Map:PPHooks_Functions;
+static bool:PPHooks_ReadStub;
+static PPHooks_Stub[3];
 
 forward bool:PPHooks_LateSupported();
 forward bool:PPHooks_FilterFormat(const params[], types[], size = sizeof types);
@@ -146,13 +155,13 @@ public _pp@on_init@PPHooks()
 
 	ReplacementList = list_new();
 
-	// Without this, calling a native from its own hook can crash the server.
+	// without this, calling a native from its own hook can crash the server
 	if(pawn_native_exists("pp_native_hook_recursive"))
 	{
 		pawn_call_native("pp_native_hook_recursive", "i", false);
 	}
 
-	// Check if script is dealing with SAMPGDK incompatibility
+	// SAMPGDK incompatibility
 	{
 		new const original = pp_public_min_index(0);
 
@@ -162,7 +171,6 @@ public _pp@on_init@PPHooks()
 		}
 	}
 
-	// Set up replacements
 	for(new i; i < public_count; ++i)
 	{
 		new String:public_name = amx_public_name_s(i);
@@ -175,11 +183,10 @@ public _pp@on_init@PPHooks()
 		str_delete(public_name);
 	}
 
-	// Sort replacements list
 	list_sort_expr(ReplacementList, expr_parse("str_len($arg0[1]) > str_len($arg1[1])"));
 
-	// Every hook, ordered by the number that pp_unique gave it: the order they were included in.
-	// The publics themselves are sorted by name.
+	// sorted by the pp_unique number, which is the include order
+	// the publics are sorted by name
 	new List:hooks = list_new();
 	for(new i; i < public_count; ++i)
 	{
@@ -216,7 +223,7 @@ public _pp@on_init@PPHooks()
 		}
 	}
 
-	// Each early hook is put in front of the others, so add them from last to first.
+	// each early hook goes in front of the others, so add them from last to first
 	for(new i = count - 1; i >= 0; --i)
 	{
 		PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_CALLBACK | PPHOOKS_EARLY, late_supported);
@@ -227,7 +234,7 @@ public _pp@on_init@PPHooks()
 		PPHooks_Register(list_get(hooks, i, 1), PPHOOKS_CALLBACK | PPHOOKS_LATE, late_supported);
 	}
 
-	// Native hooks run the other way around: the last one added is called first.
+	// native hooks are reversed: the last one added is called first
 	for(new level = PPHOOKS_LATE; level >= PPHOOKS_EARLY; level >>= 1)
 	{
 		for(new i; i < count; ++i)
@@ -236,26 +243,29 @@ public _pp@on_init@PPHooks()
 		}
 	}
 
+	PPHooks_HookFunctions(hooks);
+
 	list_delete(hooks);
 	list_delete_deep(ReplacementList);
 	return 1;
 }
 
-// Returns the PPHOOKS_ flags of a hook, or -1 for other publics.
+// PPHOOKS_ flags of a hook, or -1 for other publics
 PPHooks_GetType(String:public_name)
 {
 	if(str_len(public_name) < 5 || str_getc(public_name, 0) != '@') return -1;
 
 	new name[5];
 	str_get(public_name, name, sizeof name, 0, 4);
-	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_", "@Fi_", "@Fo_", "@Ei_", "@Eo_", "@Li_", "@Lo_"};
+	static const prefixes[][] = {"@pH_", "@p_H", "@Hp_", "@eH_", "@e_H", "@He_", "@lH_", "@l_H", "@Hl_", "@Fi_", "@Fo_", "@Ei_", "@Eo_", "@Li_", "@Lo_", "@Fn_", "@Fr_"};
 	static const types[] = {
 		PPHOOKS_CALLBACK | PPHOOKS_NORMAL, PPHOOKS_CALLBACK | PPHOOKS_NORMAL | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_NORMAL,
 		PPHOOKS_CALLBACK | PPHOOKS_EARLY, PPHOOKS_CALLBACK | PPHOOKS_EARLY | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_EARLY,
 		PPHOOKS_CALLBACK | PPHOOKS_LATE, PPHOOKS_CALLBACK | PPHOOKS_LATE | PPHOOKS_RET, PPHOOKS_NATIVE | PPHOOKS_LATE,
 		PPHOOKS_NATIVE | PPHOOKS_NORMAL | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_NORMAL | PPHOOKS_FILTER | PPHOOKS_OUT,
 		PPHOOKS_NATIVE | PPHOOKS_EARLY | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_EARLY | PPHOOKS_FILTER | PPHOOKS_OUT,
-		PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER | PPHOOKS_OUT
+		PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER, PPHOOKS_NATIVE | PPHOOKS_LATE | PPHOOKS_FILTER | PPHOOKS_OUT,
+		PPHOOKS_FUNCTION, PPHOOKS_FUNCTION | PPHOOKS_RET
 	};
 	for(new i; i < sizeof prefixes; ++i)
 	{
@@ -281,7 +291,7 @@ PPHooks_Register(index, kind, bool:late_supported)
 
 	if(type & PPHOOKS_NATIVE)
 	{
-		// Hooking a missing native is a run time error, which would skip the remaining hooks.
+		// hooking a missing native is a run time error, which would skip the remaining hooks
 		if(pawn_native_exists_s(callback))
 		{
 			if(type & PPHOOKS_FILTER)
@@ -317,7 +327,7 @@ PPHooks_Register(index, kind, bool:late_supported)
 stock PPHooks_FilterParams(const params[])
 {
 	PPHooks_Params[0] = EOS;
-	// Remove the parentheses. The macro adds them because # stops at a comma otherwise.
+	// remove the parentheses, the macro adds them because # stops at a comma
 	strcat(PPHooks_Params, params[1]);
 	PPHooks_Params[strlen(PPHooks_Params) - 1] = EOS;
 }
@@ -372,18 +382,18 @@ bool:PPHooks_FilterFormat(const params[], types[], size = sizeof types)
 		if(is_rest) break;
 		if(!is_ref && !is_array) return false;
 		if(count >= size) return false;
-		// `&result` isn't part of the format.
+		// `&result` isn't part of the format
 		if(count) types[count - 1] = is_cell ? '*' : is_array ? (is_const ? 's' : 'S') : 'i';
 		count++;
 	}
 	if(!count) return false;
 	types[count - 1] = EOS;
-	// An empty format makes PawnPlus read out of bounds.
+	// an empty format makes PawnPlus read out of bounds
 	if(count == 1) strcat(types, "-", size);
 	return true;
 }
 
-// Older PawnPlus versions ignore the late flags, and run the handler before the callback.
+// older PawnPlus versions ignore the late flags and run the handler before the callback
 static PPHooks_ProbeTrail;
 
 forward PPHooks_Probe();
@@ -461,4 +471,173 @@ _PP_HOOKS_Replacement(const longName[], const shortName[])
 	array[1] = str_new(shortName);
 
 	list_add_arr(ReplacementList, array);
+}
+
+// PawnPlus can't see direct calls, so they are redirected to a stub
+// that runs the hooks and then the function
+
+static stock PPHooks_Sample() return 0;
+
+// opcodes and addresses can be relocated when the script loads
+static stock PPHooks_ReadCall(code, &relocation)
+{
+	new address, function;
+	PPHooks_Sample();
+	#emit lctrl 6
+	#emit stor.s.pri address
+	#emit const.pri PPHooks_Sample
+	#emit stor.s.pri function
+	address += code - 4 * (cellbits / 8);
+	relocation = PPHooks_ReadCode(address + cellbits / 8) - function;
+	return PPHooks_ReadCode(address);
+}
+
+static stock PPHooks_ReadCode(address)
+{
+	#emit lref.s.pri address
+	#emit stor.s.pri address
+	return address;
+}
+
+static stock PPHooks_HookFunctions(List:hooks)
+{
+	new code, relocation, call, proc;
+	new Map:stubs, List:bodies;
+
+	#emit lctrl 1
+	#emit stor.s.pri code
+	#emit lctrl 0
+	#emit load.s.alt code
+	#emit sub
+	#emit stor.s.pri code
+
+	new const count = list_size(hooks);
+	for(new i; i < count; ++i)
+	{
+		new String:public_name = amx_public_name_s(list_get(hooks, i, 1));
+		new type = PPHooks_GetType(public_name);
+
+		if(type & PPHOOKS_FUNCTION)
+		{
+			if(!stubs)
+			{
+				PPHooks_Functions = map_new();
+				stubs = map_new();
+				bodies = list_new();
+				call = PPHooks_ReadCall(code, relocation);
+			}
+
+			new String:stub_name = str_cat(str_new("@Fd_"), str_sub(public_name, 4));
+			PPHooks_ReadStub = true;
+			pawn_call_public_s(stub_name, "");
+			PPHooks_ReadStub = false;
+			str_delete(stub_name);
+
+			new entry[2];
+			entry[0] = PPHooks_Stub[1];
+			entry[1] = (type & PPHOOKS_RET) ? 1 : 0;
+
+			new List:chain;
+			if(map_has_key(PPHooks_Functions, PPHooks_Stub[0]))
+			{
+				chain = List:map_get(PPHooks_Functions, PPHooks_Stub[0]);
+			}
+			else
+			{
+				chain = list_new();
+				map_add(PPHooks_Functions, PPHooks_Stub[0], _:chain);
+				map_add(stubs, PPHooks_Stub[0] + relocation, PPHooks_Stub[2] + relocation);
+			}
+			list_add_arr(chain, entry);
+
+			new body[2];
+			body[0] = PPHooks_Stub[1] + code;
+			body[1] = PPHooks_Stub[0] + relocation;
+			list_add_arr(bodies, body);
+		}
+		str_delete(public_name);
+	}
+	if(!stubs) return;
+
+	// calls from a hook to its own function stay as they are, or it would never end
+	proc = PPHooks_ReadCode(list_get(bodies, 0, 0));
+	new own, previous;
+	for(new address = code; address < 0; address += cellbits / 8)
+	{
+		new value = PPHooks_ReadCode(address);
+		if(value == proc && (proc != 46 || previous == 48 || address == code))
+		{
+			own = 0;
+			for(new i = list_size(bodies) - 1; i >= 0; --i)
+			{
+				if(list_get(bodies, i, 0) == address) own = list_get(bodies, i, 1);
+			}
+		}
+		else if(previous == call && value != own && map_has_key(stubs, value))
+		{
+			new stub = map_get(stubs, value);
+			#emit load.s.pri stub
+			#emit sref.s.pri address
+		}
+		previous = value;
+	}
+
+	map_delete(stubs);
+	list_delete(bodies);
+}
+
+stock PPHooks_FunctionStub(function, hook_address, stub)
+{
+	if(PPHooks_ReadStub)
+	{
+		PPHooks_Stub[0] = function;
+		PPHooks_Stub[1] = hook_address;
+		PPHooks_Stub[2] = stub;
+		return 0;
+	}
+
+	new arguments, ret, result;
+	#emit load.s.pri 0
+	#emit add.c 8
+	#emit stor.s.pri arguments
+
+	new List:chain = List:map_get(PPHooks_Functions, function);
+	new const count = list_size(chain);
+	for(new i; i < count; ++i)
+	{
+		new bool:has_ret = !!list_get(chain, i, 1);
+		ret = 0;
+		result = PPHooks_CallFunction(list_get(chain, i, 0), arguments, has_ret, ret);
+		if(result) return has_ret ? ret : result;
+	}
+	return PPHooks_CallFunction(function, arguments, false, ret);
+}
+
+static stock PPHooks_CallFunction(address, arguments, bool:has_ret, &ret)
+{
+	new bytes = PPHooks_ReadCode(arguments);
+	// one extra cell, functions that return an array have its address there
+	new current = arguments + bytes + cellbits / 8;
+	while(current > arguments)
+	{
+		#emit lref.s.pri current
+		#emit push.pri
+		current -= cellbits / 8;
+	}
+	if(has_ret)
+	{
+		#emit push.s ret
+		bytes += cellbits / 8;
+	}
+	// an #emit right after the `if` would end up inside of it
+	current = bytes;
+	#emit push.s current
+	#emit lctrl 6
+	#emit add.c 28
+	#emit push.pri
+	#emit load.s.pri address
+	#emit sctrl 6
+	#emit stor.s.pri current
+	#emit pop.alt
+	return current;
 }

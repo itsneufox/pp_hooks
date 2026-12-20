@@ -1,6 +1,6 @@
 # pp_hooks
 
-Hooks for public callbacks and native functions, using [PawnPlus](https://github.com/IS4Code/PawnPlus).
+Hooks for public callbacks, native functions and functions of the script, using [PawnPlus](https://github.com/IS4Code/PawnPlus).
 
 This is a fork of [pawn-plus-hooks](https://github.com/AGraber/pawn-plus-hooks) by AGraber. See the [changelog](CHANGELOG.md) for what is different.
 
@@ -40,6 +40,7 @@ This is different from y_hooks, where `return 1` continues.
 | [`hook native`](https://github.com/itsneufox/pp_hooks/wiki/Native-hooks) | Replaces a native |
 | [`hook filter`](https://github.com/itsneufox/pp_hooks/wiki/Filters) | Runs before a native, and can change its arguments or skip it |
 | [`hook filter out`](https://github.com/itsneufox/pp_hooks/wiki/Filters#after-the-native) | Runs after a native, and can change its result |
+| [`hook function`](https://github.com/itsneufox/pp_hooks/wiki/Function-hooks) | Runs before a function that the script calls itself |
 
 > [!IMPORTANT]
 > `hook late` on callbacks needs [PawnPlus v1.6](https://github.com/IS4Code/PawnPlus/releases/tag/v1.6) or newer. On older versions, late hooks on callbacks are ignored, with a message in the log. Everything else works.
@@ -60,6 +61,7 @@ python3 pp_kit_tests/run.py pp_hooks
 
 * AGraber: the original pawn-plus-hooks
 * Y_Less: YSI macros used for reference
+* Zeex: amx_assembly, used for reference
 * IllidanS4: PawnPlus
 
 ## License
