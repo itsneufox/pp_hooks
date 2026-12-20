@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.3.0 - Unreleased
+## v2.3.0 - 2026/12/20
 
 * Features
     * `hook function` and `hook function ret`: hook the calls that a script makes to its own functions, such as `OnPlayerDamage` in weapon-config. Needs version 3.10.10 or newer of the compiler
